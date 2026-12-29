@@ -1,0 +1,1569 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>UNAC | Terminal Oficial de Movilidad 2027-A</title>
+
+    <!-- LIBRERÍAS EXTERNAS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="/globe3d.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@700;800;900&family=Inter:wght@300;400;500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
+
+    <!-- FIREBASE COMPAT -->
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore-compat.js"></script>
+
+    <style>
+        /* COLOR CIAN ORIGINAL */
+        :root { --accent: #00E5FF; --dark: #050505; --fire: #ff4500; --white-clean: #f8f9fa; }
+        *, *::before, *::after { box-sizing: border-box; }
+        body, html { margin: 0; padding: 0; min-height: 100vh; background-color: var(--dark); font-family: 'Inter', sans-serif; color: #ffffff; overflow-x: hidden; user-select: none; -webkit-font-smoothing: antialiased; }
+        h1, h2, h3, h4, .font-display { font-family: 'Montserrat', sans-serif; }
+        .font-mono { font-family: 'Share Tech Mono', monospace; font-variant-numeric: tabular-nums; }
+        a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+        @keyframes fadeInUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes caretBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+        @keyframes dniShake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+        .animate-fade-up { animation: fadeInUp 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .animate-float { animation: float 5s ease-in-out infinite; }
+        @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+        /* OVERLAY DE CARGA LIMPIO (NEGRO / BLANCO / AZUL) */
+        #scanning-overlay { position: fixed; inset: 0; background: rgba(5,8,14,0.92); z-index: 9999; display: none; flex-direction: column; align-items: center; justify-content: center; text-align: center; backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); padding: 24px; }
+        .clean-loader-card { width: 100%; max-width: 320px; background: #0b1220; border: 1px solid rgba(56,189,248,0.42); border-radius: 24px; padding: 34px 28px; box-shadow: 0 24px 60px rgba(0,0,0,0.85), 0 0 32px rgba(0,229,255,0.12); }
+        .clean-spinner { width: 46px; height: 46px; border-radius: 999px; border: 3px solid rgba(255,255,255,0.12); border-top-color: #00E5FF; margin: 0 auto 20px; animation: spinClean 0.85s linear infinite; }
+        @keyframes spinClean { to { transform: rotate(360deg); } }
+
+        /* NOTIFICACIONES SWEETALERT NEGRO / BLANCO / AZUL */
+        .swal2-popup.unac-swal { background: #0a101d !important; color: #f8fafc !important; border: 1px solid rgba(0,229,255,0.42) !important; border-radius: 22px !important; box-shadow: 0 28px 70px rgba(0,0,0,0.9), 0 0 30px rgba(0,229,255,0.12) !important; }
+        .swal2-popup.unac-swal .swal2-title { color: #ffffff !important; font-family: 'Montserrat', sans-serif !important; font-weight: 800 !important; letter-spacing: 0.5px !important; }
+        .swal2-popup.unac-swal .swal2-confirm { background: #00E5FF !important; color: #050b14 !important; font-family: 'Montserrat', sans-serif !important; font-weight: 800 !important; border-radius: 12px !important; padding: 11px 22px !important; box-shadow: 0 6px 20px rgba(0,229,255,0.22) !important; }
+        .swal2-popup.unac-swal .swal2-confirm:hover { background: #38bdf8 !important; }
+        .swal2-popup.unac-swal .swal2-cancel { background: #162032 !important; color: #f1f5f9 !important; border: 1px solid rgba(148,163,184,0.25) !important; font-family: 'Montserrat', sans-serif !important; font-weight: 700 !important; border-radius: 12px !important; padding: 11px 20px !important; }
+        .swal2-popup.unac-swal .swal2-icon.swal2-warning { border-color: #38bdf8 !important; color: #38bdf8 !important; }
+        .swal2-popup.unac-swal .swal2-icon.swal2-error { border-color: #f87171 !important; color: #f87171 !important; }
+        .swal2-popup.unac-swal .swal2-icon.swal2-error [class^='swal2-x-mark-line'] { background-color: #f87171 !important; }
+
+        /* FONDO UNIFICADO */
+        .main-wrapper {
+            position: relative; z-index: 10; min-height: 100vh; width: 100%; display: flex; flex-direction: column;
+            background:
+                radial-gradient(circle at 50% 50%, rgba(20,20,20,.4) 0%, rgba(5,5,5,1) 100%),
+                url('https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&q=80&w=1920');
+            background-size: cover;
+            background-position: center;
+            background-attachment: fixed;
+        }
+        /* Cuadrícula cian unificada */
+        .main-wrapper::before {
+            content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+            background-image:
+                linear-gradient(rgba(0,229,255,.04) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,229,255,.04) 1px, transparent 1px);
+            background-size: 54px 54px;
+            -webkit-mask-image: radial-gradient(circle at 70% 30%, #000 0%, transparent 72%);
+            mask-image: radial-gradient(circle at 70% 30%, #000 0%, transparent 72%);
+        }
+
+        /* NAVEGACIÓN UNIFICADA */
+        header.site-header { position: relative; z-index: 100; width: 100%; max-width: 1180px; margin: 0 auto; padding: 24px 20px; display: flex; justify-content: space-between; align-items: center; gap: 24px; }
+        .brand-link { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; white-space: nowrap; flex-shrink: 0; }
+        .brand-mark { width: 36px; height: 36px; background: var(--accent); border-radius: 8px; display: flex; align-items: center; justify-content: center; color: #000; font-size: 1.05rem; box-shadow: 0 0 18px rgba(0, 229, 255, .25); }
+        .brand-text { display: flex; flex-direction: column; text-align: left; line-height: 1.05; }
+        .brand-text .b-top { font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 900; letter-spacing: 2px; text-transform: uppercase; color: #fff; }
+        .brand-text .b-sub { font-size: 9px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--accent); }
+        .nav-link { font-family: 'Montserrat', sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 1.8px; color: rgba(255, 255, 255, 0.65); text-transform: uppercase; position: relative; transition: color 0.2s ease; text-decoration: none; white-space: nowrap; flex-shrink: 0; }
+        .nav-link:hover, .active-link { color: var(--accent); }
+        .nav-link::after { content: ''; position: absolute; width: 0; height: 2px; bottom: -6px; left: 0; background: var(--accent); transition: width 0.25s ease; }
+        .nav-link:hover::after, .active-link::after { width: 100%; }
+        .menu-btn-mobile { display: inline-flex; align-items: center; gap: 8px; background: rgba(0, 229, 255, .1); border: 1px solid rgba(0, 229, 255, .25); color: var(--accent); padding: 9px 14px; border-radius: 10px; font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; cursor: pointer; transition: .2s; }
+        .menu-btn-mobile:hover { background: var(--accent); color: #000; }
+        @media (min-width: 768px) { .menu-btn-mobile { display: none; } }
+
+        #mobile-menu { position: fixed; inset: 0; background: rgba(5,5,5,0.98); backdrop-filter: blur(20px); z-index: 2000; display: none; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+        #mobile-menu.active { display: flex; }
+        #mobile-menu a { font-family: 'Montserrat', sans-serif; font-size: 1.2rem; font-weight: 900; text-transform: uppercase; letter-spacing: 4px; color: #fff; text-decoration: none; transition: .2s; }
+        #mobile-menu a:hover, #mobile-menu a.m-active { color: var(--accent); }
+        #mobile-menu a.m-active { text-decoration: underline; text-underline-offset: 8px; text-decoration-color: var(--accent); }
+
+        /* INICIO DE SESIÓN DNI — DISEÑO LIMPIO Y AMIGABLE (NEGRO / BLANCO / AZUL) */
+        .step1-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; max-width: 780px; margin: 0 auto 28px; }
+        .step1-tile {
+            background: rgba(9, 17, 30, 0.78);
+            border: 1px solid rgba(56, 189, 248, 0.22);
+            border-radius: 16px;
+            padding: 13px 12px;
+            text-align: left;
+            backdrop-filter: blur(12px);
+            transition: transform 0.2s ease, border-color 0.2s ease;
+        }
+        .step1-tile:hover { transform: translateY(-2px); border-color: rgba(0, 229, 255, 0.55); }
+        .step1-tile i { color: #00E5FF; font-size: 14px; margin-bottom: 6px; display: block; }
+        .step1-tile b { display: block; font-family: 'Montserrat', sans-serif; font-size: 10.5px; font-weight: 800; color: #fff; text-transform: uppercase; letter-spacing: 0.6px; }
+        .step1-tile span { display: block; font-size: 10.5px; color: #94a3b8; margin-top: 2px; line-height: 1.35; }
+        @media (max-width: 760px) { .step1-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+        .login-clean-card {
+            background: linear-gradient(155deg, rgba(10, 18, 34, 0.94), rgba(6, 10, 20, 0.96));
+            border: 1px solid rgba(56, 189, 248, 0.30);
+            border-radius: 26px;
+            box-shadow: 0 26px 70px rgba(0, 0, 0, 0.78), 0 0 38px rgba(0, 229, 255, 0.10), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            position: relative;
+            overflow: hidden;
+        }
+        .login-clean-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, #0284c7, #00E5FF, #ffffff, #38bdf8, #0284c7);
+        }
+        .dni-clean-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .dni-clean-wrap.shake { animation: dniShake 0.42s ease; }
+        .dni-clean-input {
+            width: 100%;
+            height: 62px;
+            padding: 0 46px 0 48px;
+            border-radius: 16px;
+            background: rgba(3, 8, 18, 0.9);
+            border: 1.5px solid rgba(148, 163, 184, 0.28);
+            color: #ffffff;
+            font-family: 'Inter', sans-serif;
+            font-size: 24px;
+            font-weight: 800;
+            letter-spacing: 5px;
+            text-align: center;
+            outline: none;
+            transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+        }
+        .dni-clean-input::placeholder {
+            color: rgba(148, 163, 184, 0.45);
+            font-size: 16px;
+            font-weight: 400;
+            letter-spacing: 1px;
+        }
+        .dni-clean-input:focus {
+            border-color: #00E5FF;
+            background: #061326;
+            box-shadow: 0 0 0 4px rgba(0, 229, 255, 0.16), 0 0 22px rgba(0, 229, 255, 0.18);
+        }
+        .dni-clean-input.input-error {
+            border-color: #38bdf8 !important;
+            box-shadow: 0 0 0 4px rgba(56, 189, 248, 0.24) !important;
+        }
+        .dni-clean-ico {
+            position: absolute; left: 17px; color: rgba(148, 163, 184, 0.65); font-size: 17px; pointer-events: none; transition: color 0.2s;
+        }
+        .dni-clean-wrap:focus-within .dni-clean-ico { color: #00E5FF; }
+        .dni-clear-btn {
+            position: absolute; right: 12px; width: 30px; height: 30px; border-radius: 999px;
+            background: rgba(255,255,255,0.08); color: #cbd5e1; border: none;
+            display: none; align-items: center; justify-content: center; cursor: pointer; transition: 0.18s;
+        }
+        .dni-clear-btn:hover { background: rgba(0,229,255,0.22); color: #fff; }
+        .dni-clear-btn.show { display: inline-flex; }
+        .dni-progress-track { width: 100%; height: 4px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden; margin-top: 10px; }
+        .dni-progress-fill { height: 100%; width: 0%; background: linear-gradient(90deg, #0284c7, #00E5FF); border-radius: 999px; transition: width 0.2s ease; }
+        .btn-verify-clean {
+            width: 100%; min-height: 54px; border-radius: 15px;
+            font-family: 'Montserrat', sans-serif; font-weight: 800; font-size: 13px;
+            letter-spacing: 1px; text-transform: uppercase;
+            background: rgba(15, 23, 42, 0.9);
+            border: 1px solid rgba(56, 189, 248, 0.30);
+            color: #e2e8f0;
+            display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .btn-verify-clean.ready, .btn-verify-clean:hover {
+            background: linear-gradient(135deg, #00E5FF, #38bdf8);
+            color: #04101f;
+            border-color: #00E5FF;
+            box-shadow: 0 10px 28px rgba(0, 229, 255, 0.28);
+            transform: translateY(-1px);
+        }
+        .entry-card {
+            background: rgba(10, 18, 32, 0.92);
+            border: 1px solid rgba(56, 189, 248, 0.28);
+            border-radius: 26px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.72);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            position: relative;
+            overflow: hidden;
+        }
+        .entry-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, transparent, #00E5FF, transparent);
+        }
+
+        /* VALIDACIÓN EN LÍNEA DNI (NEGRO / BLANCO / AZUL) */
+        .dni-error-box {
+            display: flex; align-items: flex-start; gap: 10px;
+            padding: 12px 14px; border-radius: 14px;
+            background: #0b1526;
+            border: 1px solid rgba(56, 189, 248, 0.65);
+            border-left: 4px solid #00E5FF;
+            color: #f8fafc; font-size: 12px; line-height: 1.45;
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.45);
+            animation: fadeInUp 0.25s ease forwards;
+        }
+        .dni-error-box.hidden { display: none; }
+        .dni-error-box i { color: #00E5FF; font-size: 15px; margin-top: 2px; flex-shrink: 0; }
+        .dni-error-box strong { color: #38bdf8; font-family: 'Montserrat', sans-serif; font-size: 10.5px; letter-spacing: 0.8px; text-transform: uppercase; display: block; margin-bottom: 2px; }
+
+        /* PASO 2 — PERFIL Y CREDENCIAL ESTUDIANTIL REDISEÑADA */
+        .profile-hero-card {
+            position: relative; overflow: hidden;
+            background: linear-gradient(145deg, rgba(8, 22, 38, 0.90), rgba(5, 11, 22, 0.96));
+            border: 1px solid rgba(0, 229, 255, 0.28);
+            border-radius: 28px;
+            padding: 22px 24px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65), 0 0 36px rgba(0, 229, 255, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.09);
+            backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+        }
+        .profile-hero-card::before {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, #00E5FF, #38bdf8, #818cf8, #2ee59d);
+        }
+        .profile-hero-card::after {
+            content: ''; position: absolute; -webkit-mask-image: radial-gradient(circle, #000, transparent 70%); mask-image: radial-gradient(circle, #000, transparent 70%);
+            top: -80px; right: -80px; width: 240px; height: 240px;
+            background: radial-gradient(circle, rgba(0, 229, 255, 0.14), transparent 70%);
+            pointer-events: none;
+        }
+        .profile-avatar-ring {
+            width: 82px; height: 82px; border-radius: 24px; padding: 3px; flex-shrink: 0;
+            background: linear-gradient(135deg, #00E5FF, #38bdf8, #2ee59d);
+            box-shadow: 0 10px 28px rgba(0, 229, 255, 0.28);
+        }
+        .profile-avatar-inner {
+            width: 100%; height: 100%; border-radius: 21px;
+            background: linear-gradient(160deg, #062133, #03101a);
+            display: flex; align-items: center; justify-content: center;
+            color: var(--accent); font-size: 2rem; position: relative;
+        }
+        .status-online-card {
+            background: rgba(3, 9, 18, 0.78);
+            border: 1px solid rgba(46, 229, 157, 0.28);
+            border-radius: 18px;
+            padding: 14px 18px;
+            box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+        }
+        .btn-change-dni {
+            display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+            padding: 8px 14px; border-radius: 11px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            color: #cbd5e1; font-family: 'Montserrat', sans-serif;
+            font-size: 10px; font-weight: 800; letter-spacing: 1.5px; text-transform: uppercase;
+            cursor: pointer; transition: all 0.2s ease;
+        }
+        .btn-change-dni:hover { border-color: var(--accent); color: var(--accent); background: rgba(0, 229, 255, 0.1); }
+
+        /* GUÍA DE ESTADOS */
+        .state-legend {
+            display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 20px;
+            padding: 11px 18px; border-radius: 16px;
+            background: rgba(7, 15, 28, 0.78);
+            border: 1px solid rgba(148, 163, 184, 0.18);
+            backdrop-filter: blur(12px);
+            font-size: 10px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; color: #cbd5e1;
+        }
+        .legend-item { display: inline-flex; align-items: center; gap: 7px; }
+        .legend-dot { width: 8px; height: 8px; border-radius: 999px; display: inline-block; }
+
+        /* TARJETAS DETALLADAS Y BLOQUEOS REDISEÑADAS */
+        .card-panorama {
+            position: relative; overflow: hidden; border-radius: 28px;
+            border: 1px solid rgba(0, 229, 255, 0.30);
+            height: 292px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            background-size: cover; background-position: center;
+            transition: transform 0.32s ease, border-color 0.32s ease, box-shadow 0.32s ease, filter 0.32s ease;
+            cursor: pointer; text-align: center; padding: 24px 20px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.10);
+        }
+        .card-panorama::before {
+            content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; transition: 0.35s;
+            background: linear-gradient(175deg, rgba(6, 16, 30, 0.72) 0%, rgba(4, 9, 18, 0.86) 100%);
+        }
+        .card-panorama::after {
+            content: ''; position: absolute; top: 0; left: 0; right: 0; height: 3px; z-index: 2; pointer-events: none;
+            background: linear-gradient(90deg, transparent, var(--shift-accent, #00E5FF), transparent);
+        }
+        .card-panorama:hover {
+            transform: translateY(-4px);
+            border-color: var(--shift-accent, #00E5FF);
+            box-shadow: 0 26px 60px rgba(0, 0, 0, 0.72), 0 0 28px var(--shift-glow, rgba(0, 229, 255, 0.22));
+        }
+        .card-panorama.shift-t1 { --shift-accent: #38bdf8; --shift-glow: rgba(56, 189, 248, 0.24); }
+        .card-panorama.shift-t2 { --shift-accent: #00E5FF; --shift-glow: rgba(0, 229, 255, 0.25); }
+        .card-panorama.shift-n  { --shift-accent: #a78bfa; --shift-glow: rgba(167, 139, 250, 0.25); }
+
+        /* ESTADO BLOQUEADO ELEGANTE (MANTIENE COLOR SUTIL EN VEZ DE GRIS PLANO) */
+        .card-panorama.locked {
+            filter: saturate(0.55) brightness(0.92);
+            pointer-events: none; cursor: not-allowed;
+            border-color: rgba(148, 163, 184, 0.28);
+            box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+        }
+        .card-panorama.locked::before {
+            background: linear-gradient(175deg, rgba(7, 15, 28, 0.78) 0%, rgba(5, 8, 18, 0.90) 100%);
+        }
+        .card-panorama.locked:hover { transform: none; box-shadow: 0 18px 42px rgba(0, 0, 0, 0.55); }
+
+        .shift-route-tag {
+            position: relative; z-index: 2;
+            display: inline-flex; align-items: center; gap: 6px;
+            font-family: 'Share Tech Mono', monospace; font-size: 9.5px; letter-spacing: 1.6px;
+            text-transform: uppercase; color: rgba(226, 232, 240, 0.85);
+            background: rgba(2, 6, 16, 0.65); border: 1px solid rgba(255, 255, 255, 0.14);
+            padding: 3px 10px; border-radius: 999px; margin-bottom: 10px;
+        }
+        .shift-route-tag i { color: var(--shift-accent, #00E5FF); }
+        .shift-title { position: relative; z-index: 2; font-family: 'Montserrat'; font-weight: 900; font-style: italic; font-size: 34px; text-transform: uppercase; text-shadow: 0 6px 18px rgba(0,0,0,0.85); }
+        .time-badge { position: relative; z-index: 2; background: linear-gradient(135deg, #f8fafc, #dbeafe); color: #0b1220; padding: 6px 20px; border-radius: 10px; font-weight: 900; font-size: 11.5px; letter-spacing: 1px; margin: 14px 0 8px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); transition: 0.3s; }
+
+        /* ESTILOS DINÁMICOS PARA EL CRONÓMETRO Y SORTEO */
+        .time-badge.recepcionando { background: #facc15; color: #000; box-shadow: 0 0 20px rgba(250, 204, 21, 0.45); animation: pulse 1.5s infinite; }
+        .time-badge.sorteado { background: var(--accent); color: #000; box-shadow: 0 0 20px rgba(0, 229, 255, 0.45); }
+        @keyframes pulse { 0% { transform: scale(1); } 50% { transform: scale(1.05); } 100% { transform: scale(1); } }
+
+        .delegate-msg { position: relative; z-index: 2; font-size: 9.5px; color: #cbd5e1; text-transform: uppercase; font-weight: 700; max-width: 260px; margin-top: 8px; line-height: 1.45; letter-spacing: 0.8px; }
+
+        /* BARRA DE AYUDA RÁPIDA EN PASO 2 */
+        .step2-help-bar {
+            display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px;
+        }
+        .step2-help-link {
+            display: flex; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 18px;
+            background: rgba(7, 15, 28, 0.80); border: 1px solid rgba(255, 255, 255, 0.10);
+            color: #e2e8f0; text-decoration: none; transition: all 0.22s ease; backdrop-filter: blur(12px);
+        }
+        .step2-help-link:hover { border-color: var(--accent); transform: translateY(-2px); background: rgba(0, 229, 255, 0.08); }
+        .step2-help-link .sh-ico { width: 36px; height: 36px; border-radius: 11px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgba(0, 229, 255, 0.12); color: var(--accent); font-size: 14px; }
+        .step2-help-link b { display: block; font-family: 'Montserrat', sans-serif; font-size: 10.5px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; color: #fff; }
+        .step2-help-link small { display: block; font-size: 10px; color: #94a3b8; margin-top: 1px; }
+        @media (max-width: 820px) { .step2-help-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+        @media (max-width: 480px) { .step2-help-bar { grid-template-columns: 1fr; } }
+
+        .input-tech { width: 100%; background: rgba(3,7,14,0.82); border: 1px solid rgba(0,229,255,0.32); padding: 18px 20px; border-radius: 16px; text-align: center; font-family: 'Share Tech Mono', monospace; font-size: 26px; font-weight: 900; color: #fff; outline: none; transition: 0.25s ease; letter-spacing: 5px; box-shadow: inset 0 2px 8px rgba(0,0,0,0.6); }
+        .input-tech::placeholder { color: rgba(148,163,184,0.55); font-size: 15px; letter-spacing: 3px; }
+        .input-tech:focus { border-color: var(--accent); background: rgba(6,12,22,0.95); box-shadow: 0 0 0 4px rgba(0, 229, 255, 0.14), 0 0 24px rgba(0, 229, 255, 0.22); }
+
+        #globe-box, #globe-box-2 { width: 100%; height: 320px; pointer-events: auto; }
+        .hidden-section { display: none !important; }
+        @media (max-width: 768px) { .nav-desktop { display: none; } .input-tech { font-size: 1.35rem; letter-spacing: 4px; } .shift-title { font-size: 28px; } }
+
+        /* BOTÓN LISTA CON BRILLO */
+        .btn-lista { background: rgba(0,229,255,.12); border: 1px solid var(--accent); color: var(--accent); transition: .3s; animation: glowLista 1.8s ease-in-out infinite; }
+        .btn-lista:hover { background: var(--accent); color: #000; }
+        @keyframes glowLista {
+            0%, 100% { box-shadow: 0 0 6px rgba(0,229,255,.35), 0 0 14px rgba(0,229,255,.2); }
+            50% { box-shadow: 0 0 16px rgba(0,229,255,.9), 0 0 34px rgba(0,229,255,.55); }
+        }
+
+        /* CRÉDITO DEL CREADOR ORIGINAL */
+        footer.credit { position: relative; z-index: 20; width: 100%; margin-top: 40px; padding: 0 0 40px; overflow: hidden; background: linear-gradient(to top, rgba(0,229,255,.06), transparent); border-top: 1px solid rgba(255,255,255,.06); }
+        .road { position: relative; height: 34px; margin-bottom: 26px; border-bottom: 2px solid rgba(255,255,255,.08); }
+        .road::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: repeating-linear-gradient(90deg, var(--accent) 0 22px, transparent 22px 52px); opacity: .55; animation: lane 1.4s linear infinite; }
+        @keyframes lane { to { background-position: -52px 0; } }
+        .bus-run { position: absolute; bottom: 4px; left: -60px; font-size: 22px; color: var(--accent); filter: drop-shadow(0 0 10px rgba(0,229,255,.8)); animation: drive 9s linear infinite; }
+        @keyframes drive { 0% { left: -80px; } 100% { left: 105%; } }
+        .credit-inner { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 0 16px; }
+        .made { font-size: 10px; letter-spacing: 3px; text-transform: uppercase; color: #8b95a0; font-weight: 600; }
+        .beat { color: #ff5c7a; display: inline-block; animation: beat 1.2s ease-in-out infinite; }
+        @keyframes beat { 0%,100% { transform: scale(1); } 20% { transform: scale(1.35); } 40% { transform: scale(1); } 60% { transform: scale(1.2); } }
+        .by { font-family: 'Montserrat'; font-weight: 800; font-size: clamp(.8rem, 2.4vw, 1.1rem); letter-spacing: clamp(3px, 1.4vw, 10px); text-transform: uppercase; color: #cfd8de; }
+        .shine { background: linear-gradient(100deg, #00E5FF 20%, #ffffff 40%, #00E5FF 60%, #7affc1 80%); background-size: 250% 100%; -webkit-background-clip: text; background-clip: text; color: transparent; -webkit-text-fill-color: transparent; animation: shine 3.2s linear infinite; display: inline-block; }
+        @keyframes shine { to { background-position: -250% 0; } }
+        .glow-line { width: 120px; height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: breathe 2.4s ease-in-out infinite; }
+        @keyframes breathe { 0%,100% { opacity: .35; transform: scaleX(.6); } 50% { opacity: 1; transform: scaleX(1.15); } }
+        .copy { font-size: 9px; color: #6b747d; letter-spacing: 1px; text-transform: uppercase; font-style: italic; font-weight: 300; margin-top: 4px; }
+    </style>
+<script src="/_aistudio-iframe.js?v=b4dec409"></script></head>
+<body>
+
+    <!-- OVERLAY DE CARGA LIMPIO -->
+    <div id="scanning-overlay">
+        <div class="clean-loader-card">
+            <div class="clean-spinner" aria-hidden="true"></div>
+            <p id="loader-msg" class="text-sm font-semibold text-white">Verificando tu DNI...</p>
+            <p class="text-xs text-neutral-400 mt-1.5">Un momento, por favor</p>
+            <div class="mt-5 w-full bg-white/10 h-1.5 rounded-full overflow-hidden">
+                <div id="progress-bar" class="h-full bg-cyan-400 w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MENÚ MÓVIL -->
+    <div id="mobile-menu">
+        <button onclick="toggleMenu()" class="absolute top-8 right-8 text-cyan-400 text-4xl" aria-label="Cerrar menú"><i class="fa-solid fa-xmark"></i></button>
+        <a href="index.html">Inicio</a>
+        <a href="rutas.html">Rutas</a>
+        <a href="ticket.html" class="m-active">Ticket</a>
+        <a href="lista.html">Lista</a>
+        <a href="registro.html">Registro</a>
+        <a href="noticias.html">Noticias</a>
+        <a href="contacto.html">Contacto</a>
+    </div>
+
+    <div class="main-wrapper">
+        <header class="site-header animate-fade-up">
+            <a href="index.html" class="brand-link">
+                <div class="brand-mark"><i class="fa-solid fa-bus"></i></div>
+                <div class="brand-text">
+                    <span class="b-top">UNAC</span>
+                    <span class="b-sub">Movilidad</span>
+                </div>
+            </a>
+            <nav class="hidden md:flex items-center gap-7 nav-desktop">
+                <a href="index.html" class="nav-link">Inicio</a>
+                <a href="rutas.html" class="nav-link">Rutas</a>
+                <a href="ticket.html" class="nav-link active-link">Ticket</a>
+                <a href="lista.html" class="nav-link">Lista</a>
+                <a href="registro.html" class="nav-link">Registro</a>
+                <a href="noticias.html" class="nav-link">Noticias</a>
+                <a href="contacto.html" class="nav-link">Contacto</a>
+            </nav>
+            <button onclick="toggleMenu()" class="menu-btn-mobile" aria-label="Abrir menú">MENU <i class="fa-solid fa-bars-staggered"></i></button>
+        </header>
+
+        <main class="max-w-6xl mx-auto px-6 py-8 w-full flex-grow relative z-10">
+            <!-- PASO 1 : INGRESO LIMPIO Y AMIGABLE CON DNI (AZUL / NEGRO / BLANCO) -->
+            <div id="step-1" class="text-center animate-fade-up">
+                <p class="text-[11px] font-bold uppercase tracking-[3px] text-cyan-400 mb-3">Ruta Ventanilla · Ciclo 2027-A</p>
+                <h1 class="text-4xl sm:text-5xl md:text-6xl font-black uppercase tracking-tight mb-3 leading-none text-white">Tickets <span class="text-cyan-400 italic">Oficiales</span></h1>
+                <p class="text-slate-300 text-sm max-w-2xl mx-auto mb-6 font-normal leading-relaxed">
+                    Ingresa tu número de DNI registrado para consultar el estado en vivo de los <b class="text-white">tres turnos oficiales</b> (2:00 p. m., 6:00 p. m. y 10:15 p. m.). Cuando un horario esté abierto, el sistema enviará tu solicitud al instante y te devolverá aquí para evitar saturación.
+                </p>
+
+                <!-- CUADRADOS INFORMATIVOS -->
+                <div class="step1-tiles">
+                    <div class="step1-tile">
+                        <i class="fa-solid fa-clock"></i>
+                        <b>3 Horarios</b>
+                        <span>2:00 PM, 6:00 PM y 10:15 PM en tiempo real.</span>
+                    </div>
+                    <div class="step1-tile">
+                        <i class="fa-solid fa-bolt"></i>
+                        <b>Solicitud Rápida</b>
+                        <span>Envío automático al entrar al turno abierto.</span>
+                    </div>
+                    <div class="step1-tile">
+                        <i class="fa-solid fa-dice"></i>
+                        <b>Sorteo Justo</b>
+                        <span>Asignación transparente sincronizada con el delegado.</span>
+                    </div>
+                    <div class="step1-tile">
+                        <i class="fa-solid fa-qrcode"></i>
+                        <b>Pase QR Diario</b>
+                        <span>Presenta tu pase de color del día al abordar.</span>
+                    </div>
+                </div>
+
+                <!-- AVISO CUANDO REGRESA DE SOLICITUD AUTOMÁTICA -->
+                <div id="auto-sent-banner" class="hidden-section max-w-md mx-auto mb-5 p-4 rounded-2xl bg-sky-950/75 border border-cyan-400/60 text-left flex items-start gap-3 shadow-lg">
+                    <i class="fa-solid fa-circle-check text-cyan-400 text-xl mt-0.5 shrink-0"></i>
+                    <div>
+                        <p id="auto-sent-title" class="text-xs font-display font-black uppercase tracking-wider text-cyan-300">¡Solicitud registrada!</p>
+                        <p id="auto-sent-desc" class="text-[11.5px] text-slate-200 mt-0.5 leading-relaxed">Tu cupo ya está participando en el sorteo oficial. Vuelve a ingresar cuando el delegado publique el resultado.</p>
+                    </div>
+                </div>
+
+                <div class="max-w-md mx-auto">
+                    <div class="login-clean-card p-6 sm:p-8 text-left space-y-5">
+                        <div class="flex items-center gap-3 pb-4 border-b border-white/10">
+                            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-cyan-400 to-sky-600 text-slate-950 flex items-center justify-center text-lg shrink-0 shadow-[0_0_20px_rgba(0,229,255,0.28)]">
+                                <i class="fa-solid fa-id-card"></i>
+                            </div>
+                            <div>
+                                <h2 class="text-base font-extrabold text-white leading-tight">Identifícate con tu DNI</h2>
+                                <p class="text-xs text-slate-400 mt-0.5">8 dígitos numéricos · Padrón oficial 2027-A</p>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label for="dniInput" class="text-xs font-semibold text-slate-200">Número de DNI</label>
+                                <span id="dni-count-label" class="text-xs font-mono font-semibold text-slate-400">0 / 8</span>
+                            </div>
+
+                            <div class="dni-clean-wrap" id="dniPinWrap">
+                                <i class="fa-regular fa-id-card dni-clean-ico"></i>
+                                <input type="text" id="dniInput" class="dni-clean-input" placeholder="Ej: 71234567" aria-label="Ingrese su número de DNI de 8 dígitos" maxlength="8" inputmode="numeric" autocomplete="off" oninput="this.value = this.value.replace(/[^0-9]/g, ''); updateDniSlots(this.value)" onfocus="updateDniSlots(this.value, true)" onblur="updateDniSlots(this.value, false)" onkeydown="if(event.key==='Enter')Core.startScan()">
+                                <button type="button" id="dniClearBtn" class="dni-clear-btn" aria-label="Borrar DNI" onclick="const i=document.getElementById('dniInput');i.value='';updateDniSlots('',true);i.focus();"><i class="fa-solid fa-xmark text-xs"></i></button>
+                            </div>
+
+                            <div class="dni-progress-track" aria-hidden="true">
+                                <div id="dni-progress-fill" class="dni-progress-fill"></div>
+                            </div>
+                            <p class="text-[10.5px] text-slate-400 mt-2">Incluye el cero inicial si tu documento empieza con <b class="text-white">0</b>.</p>
+                        </div>
+
+                        <div id="dni-inline-error" class="dni-error-box hidden" role="alert" aria-live="polite"></div>
+
+                        <button id="btnVerifyDni" onclick="Core.startScan()" class="btn-verify-clean">
+                            Ingresar a mis turnos <i class="fa-solid fa-arrow-right text-sm"></i>
+                        </button>
+
+                        <div class="grid grid-cols-2 gap-3 pt-1">
+                            <a href="tutorial.html" class="bg-white/5 border border-white/10 p-3 rounded-xl text-[11px] font-bold text-slate-200 hover:border-cyan-400/60 hover:text-cyan-300 transition flex items-center justify-center gap-2"><i class="fa-solid fa-play text-cyan-400 text-[10px]"></i> Tutorial</a>
+                            <a href="lista.html" class="bg-white/5 border border-white/10 p-3 rounded-xl text-[11px] font-bold text-slate-200 hover:border-cyan-400/60 hover:text-cyan-300 transition flex items-center justify-center gap-2"><i class="fa-solid fa-list-check text-cyan-400 text-[11px]"></i> Lista Oficial</a>
+                        </div>
+
+                        <div class="pt-3 border-t border-white/10 text-center">
+                            <p class="text-xs text-slate-400">
+                                ¿Aún no estás registrado?
+                                <a href="registro.html" class="text-cyan-400 hover:text-white font-semibold underline underline-offset-4 ml-1">Regístrate aquí</a>
+                            </p>
+                        </div>
+                    </div>
+
+                    <div id="globe-box"></div>
+                    <a href="AccesoDelegados.html" target="_blank" class="inline-flex items-center justify-center gap-2 text-[10px] font-display font-bold text-neutral-400 hover:text-cyan-400 transition uppercase tracking-[2px] mt-4">
+                        <i class="fa-solid fa-shield-halved text-sm"></i> Acceso Delegados
+                    </a>
+                </div>
+            </div>
+
+            <!-- PASO 2 : SELECCIÓN DE TURNO Y PERFIL REDISEÑADO -->
+            <div id="step-2" class="hidden-section animate-fade-up">
+                <div class="profile-hero-card mb-6 flex flex-col lg:flex-row justify-between items-center gap-6">
+                    <div class="flex flex-col sm:flex-row items-center sm:items-start gap-5 w-full lg:w-auto relative z-10 text-center sm:text-left">
+                        <div class="profile-avatar-ring">
+                            <div class="profile-avatar-inner">
+                                <i class="fa-solid fa-id-badge"></i>
+                                <span class="absolute -bottom-1 -right-1 w-6 h-6 rounded-full bg-emerald-400 text-slate-950 border-2 border-[#050b16] flex items-center justify-center text-[10px]" title="Identidad verificada"><i class="fa-solid fa-check"></i></span>
+                            </div>
+                        </div>
+                        <div class="min-w-0">
+                            <div class="inline-flex items-center gap-2 text-[9px] font-black uppercase tracking-[2.4px] text-emerald-300 bg-emerald-500/10 border border-emerald-400/35 px-3 py-1 rounded-full mb-2">
+                                <i class="fa-solid fa-shield-check"></i> Credencial Verificada · Ciclo 2027-A
+                            </div>
+                            <h2 id="userName" class="text-2xl md:text-3xl font-black uppercase italic tracking-tight text-white leading-tight break-words"></h2>
+                            <p id="userFac" class="text-cyan-300 text-[11px] font-bold mt-1.5 uppercase tracking-[1.8px]"></p>
+                            <div class="flex flex-wrap justify-center sm:justify-start gap-2.5 mt-3.5">
+                                <span class="bg-slate-950/75 px-3 py-1.5 rounded-xl border border-white/12 text-[10px] font-mono text-slate-300"><i class="fa-regular fa-id-card text-sky-400 mr-1"></i> DNI: <span id="userDni" class="text-white font-bold"></span></span>
+                                <span class="bg-slate-950/75 px-3 py-1.5 rounded-xl border border-white/12 text-[10px] font-mono text-slate-300"><i class="fa-solid fa-hashtag text-indigo-400 mr-1"></i> CÓDIGO: <span id="userCod" class="text-white font-bold"></span></span>
+                                <span class="bg-cyan-500/10 px-3 py-1.5 rounded-xl border border-cyan-400/40 text-[10px] font-mono text-cyan-200"><i class="fa-solid fa-ticket text-cyan-400 mr-1"></i> SOLICITUDES HOY: <span id="userSolHoy" class="text-cyan-300 font-bold">0</span></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex flex-col sm:flex-row lg:flex-col items-stretch gap-3 w-full lg:w-auto shrink-0 relative z-10">
+                        <div class="status-online-card text-center min-w-[210px]">
+                            <div class="flex items-center justify-center gap-2 mb-1">
+                                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                                <p class="text-[9px] text-emerald-300 font-black uppercase tracking-[2px]">Conexión Segura</p>
+                            </div>
+                            <div class="text-xs font-black text-white mt-1">SISTEMA <span class="text-cyan-400">EN LÍNEA</span></div>
+                            <div class="mt-2 pt-2 border-t border-white/10 text-[9.5px] font-mono text-slate-300 uppercase tracking-wider flex items-center justify-center gap-2">
+                                <span>2PM <b id="sol-t1" class="text-sky-300">0</b></span>
+                                <span class="text-slate-600">·</span>
+                                <span>6PM <b id="sol-t2" class="text-cyan-300">0</b></span>
+                                <span class="text-slate-600">·</span>
+                                <span>10PM <b id="sol-n" class="text-violet-300">0</b></span>
+                            </div>
+                        </div>
+                        <button type="button" onclick="Core.cambiarDni()" class="btn-change-dni">
+                            <i class="fa-solid fa-arrow-right-arrow-left"></i> Cambiar DNI
+                        </button>
+                    </div>
+                </div>
+
+                <!-- AVISO DEL DÍA -->
+                <div id="aviso-dia" class="hidden-section p-5 rounded-[25px] mb-6 border text-left flex gap-4 items-start backdrop-blur-md" role="status">
+                    <i id="aviso-icono" class="fa-solid fa-circle-info text-2xl mt-1"></i>
+                    <div><p id="aviso-titulo" class="text-sm font-black uppercase tracking-wider"></p><p id="aviso-texto" class="text-[11px] font-bold text-gray-200 mt-1 leading-relaxed"></p></div>
+                </div>
+
+                <!-- VIÑETA BENEFICIO COLABORACIÓN NAVIDAD (ESTILO ORIGINAL INTEGRADO) -->
+                <div id="navidad-beneficio-box" class="hidden-section entry-card p-5 sm:p-6 mb-6 border border-emerald-400/50 text-left">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div class="flex items-start gap-3.5">
+                            <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-emerald-500 to-green-700 flex items-center justify-center text-white text-xl shadow-lg shrink-0 border border-yellow-300/50">
+                                <i class="fa-solid fa-gifts"></i>
+                            </div>
+                            <div>
+                                <p class="text-[9px] font-black uppercase tracking-[2.5px] text-amber-300">Agradecimiento Colaboración Navidad 2027-A</p>
+                                <h3 id="nav-ben-titulo" class="text-base sm:text-lg font-black uppercase italic text-white mt-0.5">¡Muchas gracias por tu colaboración!</h3>
+                                <p id="nav-ben-texto" class="text-[11px] text-gray-300 mt-1 leading-relaxed">Tienes 2 asientos gratis para usar en Tarde 2:00 PM o 6:00 PM sin escaneo.</p>
+                            </div>
+                        </div>
+                        <div id="nav-ben-badge" class="shrink-0 bg-emerald-500/20 border border-emerald-400 text-emerald-300 px-4 py-2 rounded-xl text-center font-mono font-black text-xs uppercase">
+                            2 / 2 DISPONIBLES
+                        </div>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-t border-white/10 grid grid-cols-1 md:grid-cols-3 gap-2.5 text-[10px]">
+                        <div class="bg-black/45 border border-white/10 rounded-xl p-3">
+                            <span class="block font-black uppercase text-emerald-300 mb-0.5">1. Ventana -30 min</span>
+                            <span class="text-gray-300">Habilitado 30 min antes de la hora programada en 2:00 PM y 6:00 PM hasta el sorteo.</span>
+                        </div>
+                        <div class="bg-black/45 border border-white/10 rounded-xl p-3">
+                            <span class="block font-black uppercase text-amber-300 mb-0.5">2. Reserva al final</span>
+                            <span class="text-gray-300">Se asigna asiento desde el final (#45, #44...) para no cruzarse con el sorteo.</span>
+                        </div>
+                        <div class="bg-black/45 border border-white/10 rounded-xl p-3">
+                            <span class="block font-black uppercase text-cyan-300 mb-0.5">3. Sin escaneo (Máx. 2)</span>
+                            <span class="text-gray-300">Asiento asegurado al instante; no requiere escaneo ni genera suspensión.</span>
+                        </div>
+                    </div>
+
+                    <div id="nav-horarios-live" class="mt-3 flex flex-wrap gap-2 text-[10px] font-mono"></div>
+                </div>
+
+                <!-- ENCABEZADO Y LEYENDA DE TURNOS -->
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                    <div class="flex items-center gap-3">
+                        <span class="w-8 h-[3px] rounded-full bg-cyan-400"></span>
+                        <h3 class="text-xs font-black uppercase tracking-[3.5px] text-cyan-300">Selecciona tu Turno Oficial</h3>
+                    </div>
+                    <div class="state-legend">
+                        <span class="legend-item"><span class="legend-dot bg-yellow-400"></span> Abierto</span>
+                        <span class="legend-item"><span class="legend-dot bg-cyan-400"></span> Sorteo</span>
+                        <span class="legend-item"><span class="legend-dot bg-emerald-400"></span> Enviado</span>
+                        <span class="legend-item"><span class="legend-dot bg-rose-400"></span> Cerrado</span>
+                    </div>
+                </div>
+
+                <!-- TARJETAS PANORÁMICAS DE TURNOS -->
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                    <!-- TARDE 2:00 PM -->
+                    <div id="card-m" class="card-panorama shift-t1" style="background-image: url('DSC07555-768x432.jpg');" onclick="Core.goToTurno('turnotarde.html', 'tarde1')">
+                        <span class="shift-route-tag"><i class="fa-solid fa-sun"></i> VENTANILLA ↔ UNAC · PRIMER BUS</span>
+                        <span id="badge-m" class="relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 uppercase">Evaluando...</span>
+                        <h3 class="shift-title text-white flex flex-col items-center leading-none mt-2">
+                            TARDE
+                            <span class="text-sky-300 text-2xl md:text-3xl mt-1 tracking-widest">2:00 PM</span>
+                        </h3>
+                        <div id="time-badge-m" class="time-badge">--:--</div>
+                        <p class="delegate-msg"><i class="fa-solid fa-tower-broadcast text-sky-400 mr-1"></i> Sincronizado con Panel de Delegado</p>
+                    </div>
+
+                    <!-- TARDE 6:00 PM -->
+                    <div id="card-t" class="card-panorama shift-t2" style="background-image: url('DSC07588-768x432.jpg');" onclick="Core.goToTurno('turnotarde.html', 'tarde2')">
+                        <span class="shift-route-tag"><i class="fa-solid fa-cloud-sun"></i> VENTANILLA ↔ UNAC · SEGUNDO BUS</span>
+                        <span id="badge-t" class="relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 uppercase">Evaluando...</span>
+                        <h3 class="shift-title text-white flex flex-col items-center leading-none mt-2">
+                            TARDE
+                            <span class="text-cyan-300 text-2xl md:text-3xl mt-1 tracking-widest">6:00 PM</span>
+                        </h3>
+                        <div id="time-badge-t" class="time-badge">--:--</div>
+                        <p class="delegate-msg"><i class="fa-solid fa-tower-broadcast text-cyan-400 mr-1"></i> Sincronizado con Panel de Delegado</p>
+                    </div>
+                </div>
+
+                <!-- NOCHE 10:15 PM -->
+                <div id="card-n" class="card-panorama shift-n w-full" style="background-image: url('DSC07629-768x432.jpg');" onclick="Core.goToTurno('turnotarde.html', 'noche')">
+                    <span class="shift-route-tag"><i class="fa-solid fa-moon"></i> UNAC → VENTANILLA · RETORNO NOCTURNO</span>
+                    <span id="badge-n" class="relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-2 uppercase">Evaluando...</span>
+                    <h3 class="shift-title text-white text-5xl flex flex-col items-center leading-none mt-2">
+                        NOCHE
+                        <span class="text-violet-300 text-3xl md:text-4xl mt-2 tracking-widest">10:15 PM</span>
+                    </h3>
+                    <div id="time-badge-n" class="time-badge">--:--</div>
+                    <p class="delegate-msg"><i class="fa-solid fa-tower-broadcast text-violet-400 mr-1"></i> Sincronizado con Panel de Delegado</p>
+                </div>
+
+                <!-- ACCESOS RÁPIDOS ÚTILES -->
+                <div class="step2-help-bar">
+                    <a href="lista.html" class="step2-help-link">
+                        <span class="sh-ico"><i class="fa-solid fa-list-check"></i></span>
+                        <span><b>Lista Oficial</b><small>Revisa el padrón y ganadores</small></span>
+                    </a>
+                    <a href="tutorial.html" class="step2-help-link">
+                        <span class="sh-ico" style="background:rgba(56,189,248,.14);color:#38bdf8;"><i class="fa-solid fa-circle-play"></i></span>
+                        <span><b>Tutorial</b><small>Cómo sacar tu ticket paso a paso</small></span>
+                    </a>
+                    <a href="registro.html" class="step2-help-link">
+                        <span class="sh-ico" style="background:rgba(167,139,250,.14);color:#a78bfa;"><i class="fa-solid fa-user-check"></i></span>
+                        <span><b>Registro 2027-A</b><small>Consulta tu inscripción</small></span>
+                    </a>
+                    <a href="contacto.html" class="step2-help-link">
+                        <span class="sh-ico" style="background:rgba(46,229,157,.14);color:#2ee59d;"><i class="fa-solid fa-headset"></i></span>
+                        <span><b>Soporte</b><small>Contacta a los delegados</small></span>
+                    </a>
+                </div>
+
+                <!-- GLOBO 2 UNIFICADO -->
+                <div id="globe-box-2" class="mt-4"></div>
+            </div>
+        </main>
+
+        <!-- CRÉDITO DEL CREADOR ORIGINAL -->
+        <footer class="credit">
+            <div class="road"><div class="bus-run"><i class="fa-solid fa-bus"></i></div></div>
+            <div class="credit-inner">
+                <span class="made">Hecho con <i class="fa-solid fa-heart beat"></i> para la comunidad UNAC</span>
+                <span class="by">Sistema creado por <b class="shine">SEBASTIAN</b></span>
+                <span class="glow-line"></span>
+                <span class="copy">© 2027-A UNAC - Movilidad Universitaria. Todos los derechos reservados.</span>
+            </div>
+        </footer>
+    </div>
+
+    <script>
+        function toggleMenu() { document.getElementById('mobile-menu').classList.toggle('active'); }
+
+        function updateDniSlots(val) {
+            const clean = String(val || '').replace(/[^0-9]/g, '').slice(0, 8);
+            const inp = document.getElementById('dniInput');
+            if (inp) inp.classList.remove('input-error');
+            const clr = document.getElementById('dniClearBtn');
+            if (clr) clr.classList.toggle('show', clean.length > 0);
+            const errBox = document.getElementById('dni-inline-error');
+            if (errBox && !errBox.classList.contains('hidden')) {
+                errBox.classList.add('hidden');
+                errBox.innerHTML = '';
+            }
+            const lbl = document.getElementById('dni-count-label');
+            if (lbl) {
+                lbl.textContent = clean.length === 8 ? 'Listo · 8 / 8' : clean.length + ' / 8';
+                lbl.style.color = clean.length === 8 ? '#00E5FF' : '#94a3b8';
+            }
+            const pf = document.getElementById('dni-progress-fill');
+            if (pf) pf.style.width = `${(clean.length / 8) * 100}%`;
+            const btn = document.getElementById('btnVerifyDni');
+            if (btn) btn.classList.toggle('ready', clean.length === 8);
+        }
+        document.addEventListener('DOMContentLoaded', () => {
+            updateDniSlots('');
+            const qs = new URLSearchParams(location.search);
+            if (qs.get('enviado') === '1') {
+                const tKey = qs.get('turno');
+                const map = { tarde1: 'Tarde 2:00 PM', tarde2: 'Tarde 6:00 PM', noche: 'Noche 10:15 PM' };
+                const tNom = map[tKey] || 'el turno seleccionado';
+                const ya = qs.get('ya') === '1';
+                try {
+                    const dniPrev = sessionStorage.getItem('alumno_dni') || '';
+                    if (/^\d{8}$/.test(dniPrev) && map[tKey]) {
+                        localStorage.setItem(`unac_sol_env_${hoyLima()}_${tKey}_${dniPrev}`, '1');
+                    }
+                } catch (_) {}
+                const banner = document.getElementById('auto-sent-banner');
+                const tit = document.getElementById('auto-sent-title');
+                const desc = document.getElementById('auto-sent-desc');
+                if (banner && tit && desc) {
+                    tit.textContent = ya ? `Ya estabas inscrito · ${tNom}` : `¡Solicitud enviada · ${tNom}!`;
+                    desc.textContent = 'Tu solicitud quedó guardada y participas en el sorteo oficial. Ya no necesitas volver a ingresar a este turno; espera a que finalice el sorteo para ver tu resultado aquí mismo.';
+                    banner.classList.remove('hidden-section');
+                }
+                if (window.history && history.replaceState) {
+                    history.replaceState({}, '', location.pathname);
+                }
+            }
+        });
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyBvxOBfhMYeoS-luNnoO6iHnzg6rLIEWyc",
+            authDomain: "unac-movilidad-2026b.firebaseapp.com",
+            projectId: "unac-movilidad-2026b",
+            storageBucket: "unac-movilidad-2026b.firebasestorage.app",
+            messagingSenderId: "183446638608",
+            appId: "1:183446638608:web:97df62e6b5c9cff1b3fa95"
+        };
+        if (!firebase.apps.length) firebase.initializeApp(firebaseConfig);
+        const db = firebase.firestore();
+
+        let serverTimeOffset = 0;
+
+        function hoyLima(){return new Intl.DateTimeFormat('en-CA',{timeZone:'America/Lima',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(Date.now()+serverTimeOffset));}
+        function estadoEfectivo(est,fecha){est=est||'cerrado';return (est!=='cerrado'&&fecha&&fecha!==hoyLima())?'cerrado':est;}
+        const Core = {
+            alumno: null,
+            config: {},
+            currentTarde1Active: false,
+            currentTarde2Active: false,
+            currentNocheActive: false,
+            comunicado: null,
+            _cnt: {}, _cntFecha: null, _cntRefs: [],
+            _misSol: {}, _consultando: {}, _ultCons: {}, _avisado: {},
+            reglas: {},
+            _navPreload: undefined,
+            mi: null, _miSubs: [], _miClave: '',
+
+            minsLimaAhora: function() {
+                const p = new Intl.DateTimeFormat('en-GB', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(Date.now() + serverTimeOffset)).split(':');
+                return parseInt(p[0], 10) * 60 + parseInt(p[1], 10);
+            },
+            soltarMiDia: function() {
+                this._miSubs.forEach(u => { try { u(); } catch (_) {} });
+                this._miSubs = []; this._miClave = ''; this.mi = null;
+            },
+            engancharMiDia: function() {
+                if (!this.enPaso2()) return;
+                const dni = this.alumno.dni, f = hoyLima(), clave = f + '|' + dni;
+                if (this._miClave === clave) return;
+                this.soltarMiDia(); this._miClave = clave;
+                const tienePreload = this._navPreload !== undefined;
+                const mi = this.mi = { fecha: f, dni: dni, sol: {}, via: {}, sorteado: {}, asis: null, ctl: null, prev: null, navidad: tienePreload ? this._navPreload : null, _navLoaded: tienePreload };
+                const oir = (ruta, fn) => this._miSubs.push(db.doc(ruta).onSnapshot(sn => { fn(sn); try { this.checkSchedules(); } catch (_) {} }, () => {}));
+                ['tarde1', 'tarde2', 'noche'].forEach(t => {
+                    oir('solicitudes/' + f + '_' + t + '_' + dni, sn => { mi.sol[t] = sn.exists; });
+                    oir('viajes/' + f + '_' + t + '_' + dni, v => { mi.via[t] = v.exists ? v.data() : null; });
+                    if (t !== 'noche') oir('sorteos/' + f + '_' + t, sn => { mi.sorteado[t] = sn.exists; });
+                });
+                oir('asistencias/' + f + '_' + dni, a => { mi.asis = a.exists; });
+                oir('navidad_beneficios/' + dni, sn => {
+                    mi.navidad = sn.exists ? sn.data() : null;
+                    mi._navLoaded = true;
+                    this._navPreload = mi.navidad;
+                });
+                oir('control/' + dni, sn => {
+                    const c = mi.ctl = sn.exists ? sn.data() : null;
+                    mi.prev = null;
+                    if (!c || c.bloquea !== f) return;
+                    Promise.all([db.doc('asistencias/' + c.fecha + '_' + dni).get(), db.doc('embarques/' + c.fecha + '_' + c.turno).get()])
+                        .then(r => { mi.prev = { asis: r[0].exists, emb: r[1].exists }; this.checkSchedules(); }).catch(() => {});
+                });
+            },
+            turnoCuposLlenos: function(t) {
+                if (t !== 'tarde1' && t !== 'tarde2') return false;
+                const f = hoyLima();
+                const max = Number(this.config[t + '_cupos'] || this.config.cupos_maximos) || 40;
+                const count = (this.config[t + '_canjes_fecha'] === f) ? (Number(this.config[t + '_canjes_count']) || 0) : 0;
+                return count >= max;
+            },
+            navidadDisponible: function(turnoId) {
+                const n = this.mi && this.mi.navidad;
+                if (!n || n.activo === false) return false;
+                if (turnoId && turnoId !== 'tarde1' && turnoId !== 'tarde2') return false;
+                return (Number(n.usosUsados) || 0) < (Number(n.usosMax) || 2);
+            },
+            navidadOcultaPorUso: function(n) {
+                n = n || (this.mi && this.mi.navidad);
+                if (!n || n.activo === false) return true;
+                const max = Number(n.usosMax) || 2;
+                const used = Number(n.usosUsados) || 0;
+                if (used < max) return false;
+                const fUlt = n.ultimoCanjeFecha || '';
+                return !fUlt || fUlt < hoyLima();
+            },
+            navidadAnticipado: function(t) {
+                if (t !== 'tarde1' && t !== 'tarde2') return false;
+                if (!this.enPaso2() || !this.navidadDisponible(t)) return false;
+                if (this.reglas.recepcion === false || !this.activado(t)) return false;
+                const e = this.est(t);
+                if (e === 'procesando' || e === 'sorteado' || e === 'finalizado') return false;
+                if (this.mi && this.mi.via && this.mi.via[t]) return false;
+                if (this.mi && this.mi.sorteado && this.mi.sorteado[t]) return false;
+                if (this.turnoCuposLlenos(t)) return false;
+                if (e === 'recepcionando') return true;
+                if (e !== 'cerrado') return false;
+                if (this.config['prog_' + t] !== true) return false;
+                const min = this.config['prog_min_' + t];
+                if (typeof min !== 'number') return false;
+                return this.minsLimaAhora() >= min - 30;
+            },
+            navidadRestantes: function() {
+                const n = this.mi && this.mi.navidad;
+                if (!n || n.activo === false) return 0;
+                return Math.max(0, (Number(n.usosMax) || 2) - (Number(n.usosUsados) || 0));
+            },
+            suspendido: function() {
+                const m = this.mi, c = m && m.ctl;
+                return this.reglas.suspension !== false && !!c && c.bloquea === hoyLima() && c.perdonado !== true && !!m.prev && !m.prev.asis && m.prev.emb;
+            },
+            otraSolicitud: function(t) {
+                if (this.reglas.unaPorDia === false || !this.mi) return null;
+                return ['tarde1', 'tarde2', 'noche'].find(x => x !== t && this.mi.sol[x] === true) || null;
+            },
+            activado: function(t) { return !(this.reglas.habilitado && this.reglas.habilitado[t] === false); },
+            nombreTurno: function(t) { return { tarde1: 'TARDE 2:00 PM', tarde2: 'TARDE 6:00 PM', noche: 'NOCHE 10:15 PM' }[t]; },
+            pintarNavidadBox: function() {
+                const box = document.getElementById('navidad-beneficio-box'); if (!box) return;
+                const n = this.enPaso2() && this.mi ? this.mi.navidad : null;
+                if (!n || this.navidadOcultaPorUso(n)) { box.classList.add('hidden-section'); return; }
+                const max = Number(n.usosMax) || 2;
+                const used = Number(n.usosUsados) || 0;
+                const rest = Math.max(0, max - used);
+                document.getElementById('nav-ben-titulo').textContent = rest > 0
+                    ? `¡Gracias por tu colaboración navideña, ${(this.alumno?.Estudiante || '').split(' ')[0] || 'estudiante'}!`
+                    : '¡Beneficio Navideño Completado (2/2)!';
+                document.getElementById('nav-ben-texto').textContent = rest > 0
+                    ? `Te quedan ${rest} de ${max} asientos gratis para Tarde 2:00 PM o 6:00 PM. Se habilita 30 min antes y se asigna al final del bus (#45, #44...) sin escaneo.`
+                    : 'Ya canjeaste tus 2 asientos gratis por tu colaboración navideña. Este recuadro se ocultará automáticamente mañana.';
+                const b = document.getElementById('nav-ben-badge');
+                b.textContent = rest > 0 ? `${rest} / ${max} GRATIS` : `${used} / ${max} CANJEADOS`;
+                b.className = rest > 0
+                    ? 'shrink-0 bg-emerald-500/20 border border-emerald-400 text-emerald-300 px-4 py-2 rounded-xl text-center font-mono font-black text-xs uppercase'
+                    : 'shrink-0 bg-white/10 border border-white/20 text-gray-300 px-4 py-2 rounded-xl text-center font-mono font-black text-xs uppercase';
+
+                const liveEl = document.getElementById('nav-horarios-live');
+                if (liveEl) {
+                    const fmtTurno = (t, label) => {
+                        const viaje = this.mi && this.mi.via && this.mi.via[t];
+                        if (viaje && viaje.navidadCanje) {
+                            return `<span class="px-3 py-1 rounded-lg bg-emerald-500/25 border border-emerald-400 text-emerald-200 font-bold">✔ ${label}: ASIENTO #${String(viaje.orden || 0).padStart(2, '0')} CANJEADO</span>`;
+                        }
+                        if (rest <= 0) return '';
+                        if (this.turnoCuposLlenos(t)) {
+                            return `<span class="px-3 py-1 rounded-lg bg-red-900/40 border border-red-500/50 text-red-200 font-bold">${label}: CUPOS COMPLETOS</span>`;
+                        }
+                        if (this.est(t) === 'sorteado' || this.est(t) === 'procesando' || this.mi?.sorteado?.[t]) {
+                            return `<span class="px-3 py-1 rounded-lg bg-black/50 border border-white/10 text-gray-400">${label}: Sorteo realizado</span>`;
+                        }
+                        if (this.est(t) === 'recepcionando') {
+                            return `<span class="px-3 py-1 rounded-lg bg-emerald-500 text-black font-black">🎁 ${label}: CANJE ACTIVO HASTA EL SORTEO</span>`;
+                        }
+                        if (this.navidadAnticipado(t)) {
+                            return `<span class="px-3 py-1 rounded-lg bg-emerald-500 text-black font-black">🎁 ${label}: ACCESO ANTICIPADO (-30M) ACTIVO</span>`;
+                        }
+                        if (this.config['prog_' + t] === true && typeof this.config['prog_min_' + t] === 'number' && !(this.mi?.sorteado?.[t])) {
+                            const f = hoyLima();
+                            const openAntMs = Date.parse(f + 'T00:00:00-05:00') + (this.config['prog_min_' + t] - 30) * 60000;
+                            const diff = openAntMs - (Date.now() + serverTimeOffset);
+                            if (diff > 0) {
+                                const hh = String(Math.floor(diff / 3600000)).padStart(2, '0');
+                                const mm = String(Math.floor((diff % 3600000) / 60000)).padStart(2, '0');
+                                const ss = String(Math.floor((diff % 60000) / 1000)).padStart(2, '0');
+                                const hAntMin = Math.max(0, this.config['prog_min_' + t] - 30);
+                                const hAnt = String(Math.floor(hAntMin / 60)).padStart(2, '0') + ':' + String(hAntMin % 60).padStart(2, '0');
+                                return `<span class="px-3 py-1 rounded-lg bg-black/50 border border-white/15 text-gray-300">⏳ ${label}: Canje desde ${hAnt} (${hh}:${mm}:${ss})</span>`;
+                            }
+                        }
+                        return `<span class="px-3 py-1 rounded-lg bg-black/50 border border-white/15 text-gray-400">${label}: Esperando horario</span>`;
+                    };
+                    liveEl.innerHTML = [fmtTurno('tarde1', '2:00 PM'), fmtTurno('tarde2', '6:00 PM')].filter(Boolean).join('');
+                }
+                box.classList.remove('hidden-section');
+            },
+            pintarAviso: function() {
+                const box = document.getElementById('aviso-dia'); if (!box) return;
+                const m = this.mi;
+                if (!this.enPaso2() || !m) { box.classList.add('hidden-section'); return; }
+                const conTicketNav = ['tarde1', 'tarde2', 'noche'].filter(t => m.via[t] && m.via[t].navidadCanje === true);
+                const conTicket = ['tarde1', 'tarde2', 'noche'].filter(t => m.via[t] && !m.via[t].navidadCanje);
+                const pidio = ['tarde1', 'tarde2', 'noche'].find(t => m.sol[t] === true);
+                const dia = f => f.split('-').reverse().join('/');
+                let tipo = null;
+                if (conTicket.length && m.asis === false) {
+                    const cuando = (m.ctl && m.ctl.fecha === m.fecha) ? 'el ' + dia(m.ctl.bloquea) : 'el siguiente día de servicio';
+                    const sancion = this.reglas.suspension !== false && !(m.ctl && m.ctl.perdonado === true);
+                    tipo = ['#f59e0b', 'fa-qrcode', 'Tienes ticket hoy: debes ser escaneado',
+                        'Turno: ' + conTicket.map(t => this.nombreTurno(t)).join(', ') + '. Presenta tu código QR al delegado en la puerta del bus.' +
+                        (sancion ? ' Caso contrario quedarás SUSPENDIDO ' + cuando + ' y no podrás solicitar tickets.' : '')];
+                } else if ((conTicket.length || conTicketNav.length) && m.asis === true) tipo = ['#10b981', 'fa-circle-check', 'Abordaje verificado', 'El delegado ya escaneó tu ticket de hoy.'];
+                else if (conTicketNav.length) tipo = ['#10b981', 'fa-gifts', 'Asiento navideño asegurado (sin escaneo)', 'Canjeaste tu asiento gratis en ' + conTicketNav.map(t => this.nombreTurno(t)).join(', ') + '. Toca la tarjeta del turno para ver tu ticket navideño; no requiere escaneo ni genera suspensión.'];
+                else if (this.suspendido()) tipo = ['#ef4444', 'fa-user-clock', 'Estás suspendido hoy', 'Tuviste ticket el ' + dia(m.ctl.fecha) + ' y no fuiste escaneado. Hoy no puedes solicitar tickets. Si es un error, comunícate con el administrador.'];
+                else if (pidio && this.reglas.unaPorDia !== false) tipo = ['#00E5FF', 'fa-paper-plane', 'Ya solicitaste tu ticket de hoy', 'Tu solicitud es para ' + this.nombreTurno(pidio) + '. Solo se permite una solicitud por día.'];
+                else if (this.reglas.recepcion === false) tipo = ['#f59e0b', 'fa-pause', 'Recepción pausada', 'El administrador pausó temporalmente las solicitudes.'];
+                if (!tipo) { box.classList.add('hidden-section'); return; }
+                box.style.borderColor = tipo[0]; box.style.background = tipo[0] + '1f';
+                const ic = document.getElementById('aviso-icono'); ic.className = 'fa-solid ' + tipo[1] + ' text-2xl mt-1'; ic.style.color = tipo[0];
+                document.getElementById('aviso-titulo').textContent = tipo[2]; document.getElementById('aviso-titulo').style.color = tipo[0];
+                document.getElementById('aviso-texto').textContent = tipo[3];
+                box.classList.remove('hidden-section');
+                if (tipo[1] !== 'fa-qrcode' && tipo[1] !== 'fa-user-clock') return;
+                const marca = tipo[1] + '|' + m.fecha + '|' + m.dni;
+                const com = document.getElementById('comunicado-box');
+                if (this._notificado === marca || (com && !com.classList.contains('hidden-section')) || Swal.isVisible()) return;
+                this._notificado = marca;
+                Swal.fire({ title: tipo[2], text: tipo[3], icon: 'warning', confirmButtonText: 'ENTENDIDO', confirmButtonColor: '#00E5FF', background: '#0a101d', color: '#ffffff', customClass: { popup: 'unac-swal' } });
+            },
+            enPaso2: function() {
+                const s2 = document.getElementById('step-2');
+                return !!this.alumno && !!s2 && !s2.classList.contains('hidden-section');
+            },
+            renderComunicado: function() {
+                const b = document.getElementById('comunicado-box'); if (!b) return;
+                if (!this.enPaso2()) { b.classList.add('hidden-section'); return; }
+                const c = this.comunicado;
+                const ok = c && (c.texto || c.imagen) && (!c.hasta || c.hasta > Date.now() + serverTimeOffset);
+                if (!ok) { b.classList.add('hidden-section'); this._comKey = null; return; }
+                const key = String(c.ts && c.ts.toMillis ? c.ts.toMillis() : (c.ts || '')) + '|' + (c.texto || '') + '|' + (c.imagen ? c.imagen.length : 0);
+                if (this._comCerrado === key) { b.classList.add('hidden-section'); return; }
+                if (this._comKey === key) return;
+                this._comKey = key; this._comCerrado = null;
+                const txt = document.getElementById('comunicado-texto');
+                txt.textContent = c.texto || ''; txt.style.display = c.texto ? '' : 'none';
+                const im = document.getElementById('comunicado-img');
+                const imgOk = typeof c.imagen === 'string' && c.imagen.indexOf('data:image/jpeg;base64,') === 0;
+                if (imgOk) { if (this._imgShown !== c.imagen) { im.src = c.imagen; this._imgShown = c.imagen; } im.style.display = 'block'; }
+                else { if (this._imgShown) { im.removeAttribute('src'); this._imgShown = null; } im.style.display = 'none'; }
+                document.getElementById('comunicado-hasta').textContent = c.hasta ? ('Vigente hasta las ' + new Date(c.hasta).toLocaleTimeString('es-PE', { timeZone: 'America/Lima', hour: '2-digit', minute: '2-digit' })) : '';
+                b.classList.remove('hidden-section');
+                const x = document.getElementById('comunicado-x'), esp = document.getElementById('comunicado-espera');
+                x.disabled = true; x.style.opacity = '.35'; x.style.cursor = 'not-allowed';
+                clearInterval(this._comTimer);
+                let seg = 3; esp.textContent = 'Podrás cerrarlo en ' + seg + 's';
+                this._comTimer = setInterval(() => {
+                    seg--;
+                    if (seg > 0) { esp.textContent = 'Podrás cerrarlo en ' + seg + 's'; return; }
+                    clearInterval(this._comTimer);
+                    esp.textContent = '';
+                    x.disabled = false; x.style.opacity = '1'; x.style.cursor = 'pointer';
+                }, 1000);
+            },
+            cerrarComunicado: function() {
+                const x = document.getElementById('comunicado-x'); if (x && x.disabled) return;
+                this._comCerrado = this._comKey;
+                document.getElementById('comunicado-box').classList.add('hidden-section');
+                try { this.evaluarAvisoResultado(); } catch (e) {}
+            },
+            est: function(t){ return estadoEfectivo(this.config[t+'_estado'], this.config[t+'_fecha']); },
+
+            cntSol: function(t) { return Number(this._cnt[t]) > 0 ? Number(this._cnt[t]) : 0; },
+            engancharContadores: function() {
+                const f = hoyLima();
+                if (this._cntFecha === f) return;
+                this._cntFecha = f; this._cnt = {};
+                const leer = () => ['tarde1', 'tarde2', 'noche'].forEach(t => {
+                    if (document.hidden || this.est(t) === 'cerrado') return;
+                    if (this.est(t) !== 'recepcionando' && this._cnt[t] !== undefined) return;
+                    db.doc('resumen/' + f + '_' + t).get()
+                        .then(sn => { this._cnt[t] = sn.exists ? (Number(sn.data().solicitudes) || 0) : 0; try { this.renderSolicitudes(); } catch (_) {} })
+                        .catch(() => {});
+                });
+                setTimeout(leer, 2500); clearInterval(this._cntTimer); this._cntTimer = setInterval(leer, 30000);
+            },
+            renderSolicitudes: function() {
+                const a = this.cntSol('tarde1'), b = this.cntSol('tarde2'), c = this.cntSol('noche');
+                const set = (id, v) => { const e = document.getElementById(id); if (e && e.innerText !== String(v)) e.innerText = String(v); };
+                set('userSolHoy', a + b + c); set('sol-t1', a); set('sol-t2', b); set('sol-n', c);
+            },
+
+            keyRonda: function(t) { return hoyLima() + '|' + t + '|' + (this.config[t + '_inicio_recepcion'] || 0); },
+
+            verificarMisSolicitudes: function() {
+                if (!this.enPaso2() || !this.mi) return;
+                ['tarde1', 'tarde2', 'noche'].forEach(t => { if (this.mi.sol[t] !== undefined) this._misSol[this.keyRonda(t)] = this.mi.sol[t]; });
+            },
+
+            evaluarAvisoResultado: function() {
+                if (!this.enPaso2()) return;
+                const bc = document.getElementById('comunicado-box');
+                if ((bc && !bc.classList.contains('hidden-section')) || (window.Swal && Swal.isVisible())) return;
+                const dni = this.alumno.dni;
+                const nombres = { tarde1: 'TARDE 2:00 PM', tarde2: 'TARDE 6:00 PM', noche: 'NOCHE 10:15 PM' };
+                const urls = { tarde1: 'turnotarde.html', tarde2: 'turnotarde.html', noche: 'turnotarde.html' };
+                for (const t of ['tarde1', 'tarde2', 'noche']) {
+                    if (this.est(t) !== 'sorteado') continue;
+                    const k = this.keyRonda(t);
+                    if (this._misSol[k] !== true || this._avisado[k]) continue;
+                    if (sessionStorage.getItem('unac_visto_' + k.replace(/\|/g, '_') + '_' + dni) === '1') continue;
+                    this._avisado[k] = true;
+                    Swal.fire({
+                        title: '¡SORTEO PUBLICADO!',
+                        html: 'Ya salieron los resultados de <b>' + nombres[t] + '</b>.<br>Te llevamos a tu resultado en unos segundos…',
+                        icon: 'success', timer: 4000, timerProgressBar: true,
+                        showCancelButton: true, confirmButtonText: 'VER MI RESULTADO', cancelButtonText: 'DESPUÉS',
+                        background: '#0a101d', color: '#ffffff', confirmButtonColor: '#00E5FF', allowOutsideClick: false,
+                        customClass: { popup: 'unac-swal' }
+                    }).then(r => { if (r.isConfirmed || r.dismiss === Swal.DismissReason.timer) this.goToTurno(urls[t], t); });
+                    break;
+                }
+            },
+
+            init: function() {
+                this.initThree('globe-box');
+
+                fetch(location.href, { method: 'HEAD', cache: 'no-store' }).then(r => { const d = r.headers.get('date'); if (d) serverTimeOffset = new Date(d).getTime() - Date.now(); this.checkSchedules(); }).catch(() => {});
+
+                this.listenFirebase();
+                let th; document.addEventListener('visibilitychange', () => { if (document.hidden) th = setTimeout(() => this.detenerFirebase(), 180000); else { clearTimeout(th); if (!(this._subs || []).length) this.listenFirebase(); } });
+
+                setInterval(() => this.checkSchedules(), 1000);
+            },
+
+            getRealTime: function() {
+                const now = new Date(Date.now() + serverTimeOffset);
+                const limaStr = now.toLocaleString("en-US", { timeZone: "America/Lima" });
+                return new Date(limaStr);
+            },
+
+            listenFirebase: function() {
+                this.config = this.config || {}; this._subs = [];
+                const ms = x => (x && x.toMillis) ? x.toMillis() : (Number(x) || 0);
+                this._subs.push(db.doc('config/reglas').onSnapshot(sn => { this.reglas = sn.exists ? sn.data() : {}; this.checkSchedules(); }, () => {}));
+                this._subs.push(db.doc('comunicado/actual').onSnapshot(sn => { this.comunicado = sn.exists ? sn.data() : null; try { this.renderComunicado(); } catch (e) { console.warn('Comunicado:', e); } }, () => {}));
+                ['tarde1', 'tarde2', 'noche'].forEach(t => this._subs.push(db.doc('turnos/' + t).onSnapshot(sn => {
+                    const d = sn.exists ? sn.data() : {};
+                    Object.assign(this.config, {
+                        [t + '_estado']: d.estado || 'cerrado', [t + '_fecha']: d.fecha || '',
+                        [t + '_inicio_recepcion']: ms(d.inicioRecepcion), [t + '_sorteo_ts']: ms(d.sorteoTs),
+                        ['prog_' + t]: d.progActiva === true, ['hora_' + t]: d.hora || '', ['limite_' + t]: d.limite || '',
+                        ['prog_min_' + t]: (typeof d.progMin === 'number') ? d.progMin : null,
+                        [t + '_cupos']: Number(d.cupos) || 40,
+                        [t + '_canjes_fecha']: d.canjesHoyFecha || '',
+                        [t + '_canjes_count']: Number(d.canjesHoyCount) || 0,
+                        [t + '_duracion']: ((d.ventanaSeg || 120) + ((d.extraRonda && ms(d.extraRonda) === ms(d.inicioRecepcion)) ? (d.extraSeg || 0) : 0)) * 1000
+                    });
+                    if (d.cupos) this.config.cupos_maximos = d.cupos;
+                    this.checkSchedules();
+                }, () => {})));
+            },
+            detenerFirebase: function() { (this._subs || []).forEach(u => { try { u(); } catch (_) {} }); this._subs = []; this.soltarMiDia(); },
+
+            _apertura: {},
+            intentarAperturaProgramada: function() {
+                ['tarde1', 'tarde2', 'noche'].forEach(t => {
+                    const c = this.config, min = c['prog_min_' + t];
+                    if (!c['prog_' + t] || typeof min !== 'number' || this.reglas.recepcion === false || !this.activado(t)) return;
+                    const f = hoyLima(), ahora = Date.now() + serverTimeOffset;
+                    const desde = Date.parse(f + 'T00:00:00-05:00') + min * 60000;
+                    const lim = c['limite_' + t] ? Date.parse(f + 'T' + c['limite_' + t] + ':00-05:00') : 0;
+                    if (ahora < desde + 1000 || ahora >= Math.min(desde + 3600000, lim > desde ? lim : Infinity)) return;
+                    if (this.est(t) !== 'cerrado' || (c[t + '_inicio_recepcion'] || 0) >= desde) return;
+                    const a = this._apertura[f + t] = this._apertura[f + t] || { n: 0, ts: 0 };
+                    if (a.n >= 4 || Date.now() - a.ts < 15000) return;
+                    a.n++; a.ts = Date.now();
+                    setTimeout(() => {
+                        if (this.est(t) !== 'cerrado') return;
+                        const ref = db.doc('turnos/' + t);
+                        db.runTransaction(async tx => {
+                            const d = (await tx.get(ref)).data();
+                            if (!d || (d.estado !== 'cerrado' && d.fecha === f)) return;
+                            tx.update(ref, { estado: 'recepcionando', fecha: f, inicioRecepcion: firebase.firestore.FieldValue.serverTimestamp() });
+                        }).catch(e => console.warn('Apertura programada ' + t + ':', e.code || e.message));
+                    }, Math.random() * 2500);
+                });
+            },
+
+            checkSchedules: function() {
+                if (!this.config) return;
+                try { if ((this._subs || []).length && !document.hidden) this.intentarAperturaProgramada(); } catch (e) { console.warn('Programado:', e); }
+                this.engancharContadores();
+
+                this.currentTarde1Active = ['recepcionando','procesando','sorteado'].includes(this.est('tarde1'));
+                this.currentTarde2Active = ['recepcionando','procesando','sorteado'].includes(this.est('tarde2'));
+                this.currentNocheActive = ['recepcionando','procesando','sorteado'].includes(this.est('noche'));
+
+                this.updateCardUI('tarde1', 'badge-m', 'card-m', 'time-badge-m');
+                this.updateCardUI('tarde2', 'badge-t', 'card-t', 'time-badge-t');
+                this.updateCardUI('noche', 'badge-n', 'card-n', 'time-badge-n');
+
+                try { this.renderComunicado(); } catch (e) { console.warn('Comunicado:', e); }
+                try { this.renderSolicitudes(); this.verificarMisSolicitudes(); this.evaluarAvisoResultado(); } catch (e) { console.warn('Sync:', e); }
+                try { if ((this._subs || []).length) this.engancharMiDia(); this.pintarAviso(); this.pintarNavidadBox(); } catch (e) { console.warn('Mi día:', e); }
+            },
+
+            updateCardUI: function(turno, bid, cid, tid) {
+                const b = document.getElementById(bid), c = document.getElementById(cid), t = document.getElementById(tid);
+                if(!b || !c || !t) return;
+
+                let estado = this.est(turno);
+                let inicioRecepcion = this.config[`${turno}_inicio_recepcion`] || 0;
+                const currentTime = Date.now() + serverTimeOffset;
+                const viajeHoy = (this.enPaso2() && this.mi && this.mi.via) ? this.mi.via[turno] : null;
+
+                if (viajeHoy && viajeHoy.navidadCanje === true) {
+                    c.classList.remove('locked'); c.style.pointerEvents = "auto";
+                    b.innerText = "🎁 ASIENTO CANJEADO · VER PASE";
+                    b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-emerald-500/25 text-emerald-300 border border-emerald-400";
+                    t.innerText = "ASIENTO N° " + String(viajeHoy.orden || 0).padStart(2, '0');
+                    t.className = "time-badge sorteado";
+                    return;
+                }
+
+                const navAct = this.navidadAnticipado(turno);
+                let timeDiff = (estado === 'recepcionando' && inicioRecepcion > 0)
+                    ? ((inicioRecepcion + (this.config[`${turno}_duracion`] || 120000)) - currentTime)
+                    : 0;
+
+                if (navAct && !(estado === 'recepcionando' && inicioRecepcion > 0 && timeDiff > 0)) {
+                    c.classList.remove('locked'); c.style.pointerEvents = "auto";
+                    b.innerText = estado === 'recepcionando'
+                        ? `🎁 CANJE NAVIDEÑO ACTIVO · ${this.navidadRestantes()}/2`
+                        : `🎁 ACCESO ANTICIPADO (-30 MIN) · ${this.navidadRestantes()}/2`;
+                    b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-emerald-500/30 text-emerald-200 border border-emerald-400 animate-pulse";
+                    t.innerText = "CANJE NAVIDEÑO ACTIVO";
+                    t.className = "time-badge recepcionando";
+                    return;
+                }
+
+                if (estado === 'recepcionando') {
+                    c.classList.remove('locked'); c.style.pointerEvents = "auto";
+
+                    if (inicioRecepcion === 0) {
+                        t.innerText = "SINCRONIZANDO...";
+                        t.className = "time-badge recepcionando";
+                        b.innerText = "🟡 PREPARANDO...";
+                        b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-yellow-500/20 text-yellow-400 border border-yellow-500";
+                        return;
+                    }
+
+                    if (timeDiff > 0) {
+                        let m = Math.floor(timeDiff / 60000).toString().padStart(2, '0');
+                        let s = Math.floor((timeDiff % 60000) / 1000).toString().padStart(2, '0');
+                        t.innerText = `TIEMPO: ${m}:${s}`;
+                        t.className = "time-badge recepcionando";
+
+                        if (this.enPaso2() && this.yaSolicitoEsteTurno(turno)) {
+                            t.innerText = `EN ESPERA · ${m}:${s}`;
+                            t.className = "time-badge sorteado";
+                            b.innerText = "✔ SOLICITUD ENVIADA";
+                            b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-cyan-500/20 text-cyan-300 border border-cyan-400/80";
+                        } else if (this.enPaso2() && this.navidadDisponible(turno) && !this.turnoCuposLlenos(turno) && this.reglas.recepcion !== false && this.activado(turno)) {
+                            b.innerText = `🎁 CANJEAR ASIENTO GRATIS (${this.navidadRestantes()}/2)`;
+                            b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-emerald-500/30 text-emerald-200 border border-emerald-400 animate-pulse";
+                        } else {
+                            b.innerText = "🟡 PARTICIPAR";
+                            b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-yellow-500/20 text-yellow-400 border border-yellow-500";
+                            const motivo = this.reglas.recepcion === false || !this.activado(turno) ? "⏸ PAUSADO" : this.suspendido() ? "⛔ SUSPENDIDO HOY" : this.otraSolicitud(turno) ? "✔ YA SOLICITASTE HOY" : "";
+                            if (motivo) { b.innerText = motivo; b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-red-900/50 text-red-300 border border-red-500"; }
+                        }
+                    } else {
+                        t.innerText = "ESPERANDO RESULTADOS...";
+                        t.className = "time-badge";
+
+                        b.innerText = "⌛ PROCESANDO...";
+                        b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-orange-500/20 text-orange-400 border border-orange-500";
+                    }
+                } else if (estado === 'procesando') {
+                    c.classList.remove('locked'); c.style.pointerEvents = "auto";
+                    t.innerText = "SORTEANDO..."; t.className = "time-badge";
+                    b.innerText = "⌛ PROCESANDO..."; b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-orange-500/20 text-orange-400 border border-orange-500";
+                } else if (estado === 'sorteado') {
+                    c.classList.remove('locked'); c.style.pointerEvents = "auto";
+
+                    t.innerText = "VERIFICAR RESULTADO";
+                    t.className = "time-badge sorteado";
+
+                    b.innerText = "🔵 SORTEO FINALIZADO";
+                    b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-cyan-500/20 text-cyan-400 border border-cyan-500 animate-pulse";
+                } else {
+                    c.classList.add('locked'); c.style.pointerEvents = "none";
+
+                    let prog = this.config[`prog_${turno}`];
+                    let horaProg = this.config[`hora_${turno}`];
+
+                    if (estado === 'finalizado') {
+                        t.innerText = "LIMPIEZA DEL DÍA";
+                        t.className = "time-badge";
+                        b.innerText = "🔴 FINALIZADO";
+                    } else {
+                        t.innerText = prog && horaProg ? "PROGRAMADO: " + horaProg : "ACTIVACIÓN MANUAL";
+                        t.className = "time-badge";
+                        b.innerText = "🔴 CERRADO";
+                    }
+
+                    b.className = "relative z-10 text-[9px] font-black px-4 py-1 rounded-full mb-1 bg-red-900/50 text-red-400 border border-red-500";
+                    if (!this.activado(turno)) { t.innerText = "NO DISPONIBLE"; b.innerText = "⛔ DESACTIVADO"; }
+                }
+            },
+
+            mostrarErrorDni: function(titulo, detalle) {
+                const errBox = document.getElementById('dni-inline-error');
+                const wrap = document.getElementById('dniPinWrap');
+                const inp = document.getElementById('dniInput');
+                if (errBox) {
+                    errBox.innerHTML = `<i class="fa-solid fa-circle-exclamation"></i><div><strong>${titulo}</strong><span>${detalle}</span></div>`;
+                    errBox.classList.remove('hidden');
+                }
+                if (inp) inp.classList.add('input-error');
+                if (wrap) {
+                    wrap.classList.remove('shake');
+                    void wrap.offsetWidth;
+                    wrap.classList.add('shake');
+                }
+                if (inp) inp.focus();
+            },
+
+            cambiarDni: function() {
+                this.soltarMiDia();
+                if (this._banUnsub) { try { this._banUnsub(); } catch (_) {} this._banUnsub = null; }
+                this.alumno = null;
+                this._ban = null;
+                this._navPreload = undefined;
+                document.getElementById('step-2').classList.add('hidden-section');
+                document.getElementById('step-1').classList.remove('hidden-section');
+                const inp = document.getElementById('dniInput');
+                if (inp) {
+                    inp.value = '';
+                    updateDniSlots('', true);
+                    setTimeout(() => inp.focus(), 120);
+                }
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+            },
+
+            startScan: async function() {
+                if (this._scanBusy) return;
+                const inp = document.getElementById('dniInput');
+                const raw = (inp ? inp.value : '').trim();
+                const dni = raw.replace(/[^0-9]/g, '');
+                if (!raw) {
+                    return this.mostrarErrorDni(
+                        'DNI requerido',
+                        'Ingresa los 8 dígitos de tu DNI en las casillas superiores antes de presionar Verificar Identidad.',
+                        true
+                    );
+                }
+                if (raw !== dni) {
+                    return this.mostrarErrorDni(
+                        'Solo se permiten números',
+                        'Tu DNI no debe contener letras, espacios ni guiones. Escribe únicamente los 8 dígitos.',
+                        true
+                    );
+                }
+                if (dni.length < 8) {
+                    const faltan = 8 - dni.length;
+                    return this.mostrarErrorDni(
+                        `DNI incompleto (${dni.length} de 8 dígitos)`,
+                        `Te ${faltan === 1 ? 'falta 1 dígito' : 'faltan ' + faltan + ' dígitos'}. Verifica tu documento e incluye los ceros a la izquierda si los tiene.`,
+                        false
+                    );
+                }
+                this._scanBusy = true;
+
+                const overlay = document.getElementById('scanning-overlay'), msg = document.getElementById('loader-msg'), bar = document.getElementById('progress-bar');
+                overlay.style.display = 'flex';
+                bar.style.width = '18%'; msg.innerText = 'Verificando tu DNI...';
+
+                const pasos = [
+                    { p: '40%', t: 'Consultando el padrón oficial...' },
+                    { p: '68%', t: 'Comprobando el estado de tu cuenta...' },
+                    { p: '88%', t: 'Preparando tus horarios...' }
+                ];
+                let paso = 0;
+                const anim = setInterval(() => { if (paso < pasos.length) { msg.innerText = pasos[paso].t; bar.style.width = pasos[paso].p; paso++; } }, 140);
+                const t0 = Date.now();
+
+                try {
+                    const intentar = () => Promise.race([
+                        Promise.all([
+                            db.doc('alumnos/' + dni).get(),
+                            db.doc('baneados/' + dni).get().catch(() => null),
+                            db.doc('navidad_beneficios/' + dni).get().catch(() => null)
+                        ]),
+                        new Promise((_, rej) => setTimeout(() => rej(Object.assign(new Error('Tiempo agotado'), { code: 'tiempo-agotado' })), 10000))
+                    ]);
+                    let datos = null;
+                    for (let n = 1; !datos; n++) {
+                        try { datos = await intentar(); }
+                        catch (e) {
+                            if (n >= 3 || e.code === 'permission-denied' || e.code === 'resource-exhausted') throw e;
+                            clearInterval(anim); msg.innerText = 'RED LENTA · REINTENTANDO (' + (n + 1) + ' DE 3)...';
+                            await new Promise(r => setTimeout(r, 800 * n + Math.random() * 700));
+                        }
+                    }
+                    const [snap, banSnap, navSnap] = datos;
+
+                    const falta = 380 - (Date.now() - t0);
+                    if (falta > 0) await new Promise(r => setTimeout(r, falta));
+                    clearInterval(anim);
+                    bar.style.width = '100%'; msg.innerText = 'ACCESO AUTORIZADO';
+
+                    if (!snap.exists) { overlay.style.display = 'none'; return this.handleNotRegistered(dni); }
+                    const ban = (banSnap && banSnap.exists) ? (banSnap.data() || {}) : null;
+                    if (ban) { overlay.style.display = 'none'; this.alumno = null; return this.mostrarBaneo(ban); }
+
+                    const _a = snap.data() || {}; this.alumno = Object.assign({ Estudiante: _a.estudiante, Facultad: _a.facultad, Codigo: _a.codigo }, _a);
+                    this.alumno.dni = dni;
+                    this._ban = null;
+                    this._navPreload = (navSnap && navSnap.exists) ? (navSnap.data() || null) : null;
+
+                    document.getElementById('userName').innerText = this.alumno.Estudiante || 'Estudiante UNAC';
+                    document.getElementById('userFac').innerText = this.alumno.Facultad || 'Facultad No Registrada';
+                    document.getElementById('userDni').innerText = dni;
+                    document.getElementById('userCod').innerText = this.alumno.Codigo || this.alumno.codigo || 'S/C';
+
+                    document.getElementById('step-1').classList.add('hidden-section');
+                    document.getElementById('step-2').classList.remove('hidden-section');
+                    overlay.style.display = 'none';
+                    window.scrollTo({ top: 0 });
+
+                    this._notificado = null;
+                    this.escucharBaneo(dni);
+                    this.engancharMiDia();
+
+                    this._comKey = null; this._comCerrado = null;
+                    try { this.checkSchedules(); this.renderSolicitudes(); this.renderComunicado(); this.verificarMisSolicitudes(); } catch (e) { console.warn('Paso 2:', e); }
+
+                    setTimeout(() => this.initThree('globe-box-2'), 150);
+                } catch (err) {
+                    console.error('startScan:', err);
+                    const codigo = (err && (err.code || err.message)) || 'desconocido';
+                    Swal.fire({
+                        title: 'Error de conexión',
+                        text: (codigo === 'resource-exhausted'
+                            ? 'El sistema alcanzó su límite diario de consultas. Avisa al administrador.'
+                            : 'No se pudo conectar con la base de datos. Revisa tu internet (prueba cambiar entre Wi-Fi y datos) e inténtalo de nuevo.') + ' [Código: ' + codigo + ']',
+                        icon: 'error',
+                        background: '#0a101d', color: '#ffffff', confirmButtonColor: '#00E5FF',
+                        confirmButtonText: 'Entendido',
+                        customClass: { popup: 'unac-swal' }
+                    });
+                } finally {
+                    clearInterval(anim);
+                    overlay.style.display = 'none';
+                    this._scanBusy = false;
+                }
+            },
+
+            escucharBaneo: function(dni) {
+                if (this._banUnsub) { try { this._banUnsub(); } catch (_) {} }
+                this._ban = null;
+                this._banUnsub = db.doc('baneados/' + dni).onSnapshot(sn => {
+                    this._ban = sn.exists ? (sn.data() || {}) : null;
+                    if (this._ban && this.alumno) { const b = this._ban; this.alumno = null; this.mostrarBaneo(b); }
+                }, () => {});
+            },
+
+            handleNotRegistered: function(dni) {
+                Swal.fire({
+                    title: 'DNI no encontrado',
+                    html: `<div style="text-align: left; font-size: 13.5px; color: #e2e8f0; line-height: 1.55;">
+                        <p>El DNI <b style="color:#00E5FF;letter-spacing:1px;">${dni}</b> no aparece en el padrón oficial del ciclo <b style="color:#ffffff;">2027-A</b>.</p>
+                        <div style="margin-top:14px;padding:13px 14px;border-radius:14px;background:#0f172a;border:1px solid rgba(56,189,248,0.35);">
+                            <b style="color:#38bdf8;font-size:11px;text-transform:uppercase;letter-spacing:0.8px;">¿Qué pudo haber pasado?</b>
+                            <ul style="margin:8px 0 0 18px; list-style:disc; font-size:12.5px; color:#cbd5e1;">
+                                <li>Escribiste un número equivocado o faltó un cero al inicio.</li>
+                                <li>Aún no completaste tu inscripción en el formulario 2027-A.</li>
+                                <li>Te registraste hace poco y tu cuenta está por actualizarse.</li>
+                            </ul>
+                        </div></div>`,
+                    icon: 'warning', background: '#0a101d', color: '#ffffff',
+                    confirmButtonText: 'Ir a Registro', showCancelButton: true, cancelButtonText: 'Corregir DNI',
+                    confirmButtonColor: '#00E5FF', cancelButtonColor: '#162032',
+                    customClass: { popup: 'unac-swal' }
+                }).then((r) => {
+                    if (r.isConfirmed) {
+                        window.location.href = "registro.html";
+                    } else {
+                        const inp = document.getElementById('dniInput');
+                        if (inp) { inp.focus(); updateDniSlots(inp.value); }
+                    }
+                });
+            },
+
+            mostrarBaneo: function(ban) {
+                Swal.fire({
+                    title: 'DNI bloqueado',
+                    html: '<div style="text-align:left;font-size:13.5px;color:#e2e8f0;line-height:1.55;">Tu DNI fue bloqueado temporalmente por el administrador por incumplir las normas del servicio.' + (ban && ban.motivo ? '<br><br><b style="color:#38bdf8;">Motivo:</b> ' + String(ban.motivo).replace(/[<>&]/g, '') : '') + '<br><br>Si crees que es un error, comunícate con un delegado.</div>',
+                    icon: 'error', background: '#0a101d', color: '#ffffff', confirmButtonColor: '#00E5FF', confirmButtonText: 'Entendido', allowOutsideClick: false,
+                    customClass: { popup: 'unac-swal' }
+                }).then(() => {
+                    document.getElementById('step-2').classList.add('hidden-section');
+                    document.getElementById('step-1').classList.remove('hidden-section');
+                    document.getElementById('dniInput').value = '';
+                    updateDniSlots('');
+                });
+            },
+
+            yaSolicitoEsteTurno: function(turnoId) {
+                if (!this.alumno) return false;
+                if (this._misSol && this._misSol[this.keyRonda(turnoId)] === true) return true;
+                if (this.mi && this.mi.sol && this.mi.sol[turnoId] === true) return true;
+                try {
+                    if (localStorage.getItem(`unac_sol_env_${hoyLima()}_${turnoId}_${this.alumno.dni}`) === '1') return true;
+                } catch (_) {}
+                return false;
+            },
+
+            mostrarSolicitudYaEnviada: function(turnoId) {
+                const tNom = this.nombreTurno(turnoId) || turnoId;
+                Swal.fire({
+                    icon: 'info',
+                    title: 'Solicitud ya enviada',
+                    html: `<div style="text-align:left;font-size:13.5px;color:#e2e8f0;line-height:1.6;">
+                        <p style="margin:0 0 10px;">Ya registramos tu solicitud para <b style="color:#00E5FF;">${tNom}</b>. <b style="color:#fff;">No puedes volver a ingresar</b> mientras la recepción siga abierta.</p>
+                        <div style="background:rgba(0,229,255,0.08);border:1px solid rgba(0,229,255,0.32);border-radius:12px;padding:12px 14px;font-size:12.5px;color:#cbd5e1;">
+                            <b style="color:#38bdf8;display:block;margin-bottom:4px;">¿Qué debes hacer ahora?</b>
+                            • Tu cupo ya está participando en el sorteo oficial.<br>
+                            • Espera a que termine el tiempo de recepción y se realice el sorteo.<br>
+                            • Apenas finalice, esta misma tarjeta cambiará a <b style="color:#fff;">"VERIFICAR RESULTADO"</b> para abrir tu pase QR.
+                        </div>
+                    </div>`,
+                    background: '#0a101d',
+                    color: '#ffffff',
+                    confirmButtonColor: '#00E5FF',
+                    confirmButtonText: 'Entendido',
+                    customClass: { popup: 'unac-swal' }
+                });
+            },
+
+            goToTurno: async function(pageUrl, turnoId) {
+                if (this._ban) { const b = this._ban; this.alumno = null; return this.mostrarBaneo(b); }
+                if (this.alumno && !this.mi) this.engancharMiDia();
+                if (this.alumno && (turnoId === 'tarde1' || turnoId === 'tarde2') && this.mi && this.mi._navLoaded === false) {
+                    try {
+                        const navSn = await db.doc('navidad_beneficios/' + this.alumno.dni).get();
+                        if (this.mi) {
+                            this.mi.navidad = navSn.exists ? navSn.data() : null;
+                            this.mi._navLoaded = true;
+                            this._navPreload = this.mi.navidad;
+                        }
+                    } catch (_) {}
+                }
+                let isActive = false;
+                if (turnoId === 'tarde1') isActive = this.currentTarde1Active;
+                if (turnoId === 'tarde2') isActive = this.currentTarde2Active;
+                if (turnoId === 'noche') isActive = this.currentNocheActive;
+                const tieneViajeNavHoy = !!(this.mi && this.mi.via && this.mi.via[turnoId] && this.mi.via[turnoId].navidadCanje);
+                if (tieneViajeNavHoy || this.navidadAnticipado(turnoId)) isActive = true;
+
+                // Bloqueo estricto: si ya solicitó este turno mientras sigue en recepción, no vuelve a entrar
+                if (this.alumno && !tieneViajeNavHoy && this.est(turnoId) === 'recepcionando') {
+                    if (this.yaSolicitoEsteTurno(turnoId)) {
+                        return this.mostrarSolicitudYaEnviada(turnoId);
+                    }
+                    try {
+                        const fHoy = hoyLima();
+                        const solSn = await db.doc(`solicitudes/${fHoy}_${turnoId}_${this.alumno.dni}`).get();
+                        if (solSn.exists) {
+                            if (this.mi && this.mi.sol) this.mi.sol[turnoId] = true;
+                            this._misSol[this.keyRonda(turnoId)] = true;
+                            try { localStorage.setItem(`unac_sol_env_${fHoy}_${turnoId}_${this.alumno.dni}`, '1'); } catch (_) {}
+                            try { this.checkSchedules(); } catch (_) {}
+                            return this.mostrarSolicitudYaEnviada(turnoId);
+                        }
+                    } catch (_) {}
+                }
+
+                if (this.alumno && this.mi && !tieneViajeNavHoy && this.est(turnoId) === 'recepcionando' && this.mi.sol[turnoId] !== true && !this.navidadDisponible(turnoId)) {
+                    const aviso = (title, text) => Swal.fire({ icon: 'warning', title: title, text: text, background: '#0a101d', color: '#ffffff', confirmButtonColor: '#00E5FF', confirmButtonText: 'Entendido', customClass: { popup: 'unac-swal' } });
+                    if (this.suspendido()) return aviso('Suspendido hoy', 'No fuiste escaneado en tu último viaje con ticket. Hoy no puedes solicitar.');
+                    const otro = this.otraSolicitud(turnoId);
+                    if (otro) return aviso('Ya solicitaste hoy', 'Tu solicitud de hoy es para ' + this.nombreTurno(otro) + '. Solo se permite una por día.');
+                }
+
+                if (isActive && this.alumno) {
+                    if (this.est(turnoId) === 'sorteado') sessionStorage.setItem('unac_visto_' + this.keyRonda(turnoId).replace(/\|/g, '_') + '_' + this.alumno.dni, '1');
+                    sessionStorage.setItem('valid_session', 'true');
+                    sessionStorage.setItem('auth_timestamp', Date.now());
+                    sessionStorage.setItem('alumno_dni', this.alumno.dni);
+                    sessionStorage.setItem('alumno_nombre', this.alumno.Estudiante);
+                    sessionStorage.setItem('alumno_codigo', this.alumno.Codigo || this.alumno.codigo || "S/C");
+                    sessionStorage.setItem('turno_activo', turnoId);
+                    window.location.href = pageUrl;
+                } else if (this.navidadDisponible(turnoId) && this.turnoCuposLlenos(turnoId) && !tieneViajeNavHoy) {
+                    Swal.fire({ icon: 'warning', title: 'Cupos completos', text: 'Todos los asientos disponibles para este turno ya fueron ocupados.', background: '#0a101d', color: '#ffffff', confirmButtonColor: '#00E5FF', confirmButtonText: 'Entendido', customClass: { popup: 'unac-swal' } });
+                } else {
+                    Swal.fire({ icon: 'warning', title: 'Turno cerrado', text: 'El delegado aún no ha abierto este turno.', background: '#0a101d', color: '#ffffff', confirmButtonColor: '#00E5FF', confirmButtonText: 'Entendido', customClass: { popup: 'unac-swal' } });
+                }
+            },
+
+            initThree: function(id) {
+                if (typeof window.initUNACGlobe === 'function') {
+                    window.initUNACGlobe(id, { draggable: true });
+                }
+            }
+        };
+        window.onload = () => Core.init();
+    </script>
+
+    <!-- COMUNICADO DE DELEGADO -->
+    <div id="comunicado-box" class="hidden-section" style="position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.78);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:20px">
+        <div style="position:relative;width:100%;max-width:420px;max-height:88vh;overflow-y:auto;background:#0a101d;border:1px solid rgba(0,229,255,.55);border-top:5px solid #00E5FF;border-radius:20px;padding:22px 18px 16px;box-shadow:0 0 45px rgba(0,229,255,.22);text-align:left">
+            <button id="comunicado-x" type="button" onclick="Core.cerrarComunicado()" disabled aria-label="Cerrar comunicado" style="position:absolute;top:10px;right:10px;width:34px;height:34px;border-radius:50%;border:1px solid rgba(0,229,255,.6);background:rgba(0,229,255,.12);color:#00E5FF;font-size:16px;cursor:not-allowed;opacity:.35;transition:opacity .3s"><i class="fa-solid fa-xmark"></i></button>
+            <div class="flex items-center gap-2 mb-2" style="padding-right:40px"><i class="fa-solid fa-bullhorn" style="color:#00E5FF;font-size:14px"></i><span style="font-size:10px;font-weight:900;letter-spacing:3px;color:#00E5FF;text-transform:uppercase">Comunicado de delegado</span></div>
+            <p id="comunicado-texto" style="font-size:13px;font-weight:600;color:#fff;line-height:1.5;white-space:pre-line"></p>
+            <img id="comunicado-img" alt="Comunicado" style="display:none;width:100%;max-height:50vh;object-fit:contain;border-radius:12px;margin-top:10px;background:rgba(0,0,0,.25)">
+            <p id="comunicado-hasta" style="font-size:8px;color:#94a3b8;margin-top:8px;text-transform:uppercase;letter-spacing:1px"></p>
+            <p id="comunicado-espera" style="font-size:9px;color:#38bdf8;margin-top:6px;text-transform:uppercase;letter-spacing:1px;text-align:center"></p>
+        </div>
+    </div>
+
+</body>
+</html>

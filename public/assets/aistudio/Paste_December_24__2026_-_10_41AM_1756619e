@@ -1,0 +1,625 @@
+rules_version = '2';
+
+// ============================================================
+//  UNAC MOVILIDAD 2026-B  ·  Reglas de seguridad de Firestore  (v8 - Anti-Cruce #45.. + Consola Operativa)
+//  Roles:
+//   - admin principal (71886034): control absoluto, incluido staff y login_map
+//   - admin secundario: rol == 'admin' + mapa adminPermisos.{modulo} == true
+//   - delegado: solo lo que permisos[turno] autoriza
+//  Alumnos: sin sesión; solo pueden crear su propia solicitud dentro de la ventana
+//  y abrir un turno que el admin PROGRAMÓ, únicamente a su hora.
+//  Los roles viven en staff/{uid}. Nunca se escriben UIDs en estas reglas.
+// ============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------- Validadores básicos ----------
+    function esFecha(s) { return s is string && s.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function esDni(s)   { return s is string && s.matches('^[0-9]{8}$'); }
+    function esTurno(s) { return s in ['tarde1', 'tarde2', 'noche']; }
+    function esIdTurno(id) { return id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_(tarde1|tarde2|noche)$'); }
+
+    // ---------- Roles ----------
+    function staffData() {
+      return get(/databases/$(database)/documents/staff/$(request.auth.uid)).data;
+    }
+
+    function esStaff() {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/staff/$(request.auth.uid))
+        && staffData().get('activo', false) == true;
+    }
+
+    function esAdmin() {
+      return esStaff() && staffData().get('rol', '') == 'admin';
+    }
+
+    function miDni() {
+      return staffData().get('dni', '');
+    }
+
+    function staffMap(k) {
+      let s = staffData();
+      return (k in s && s[k] is map) ? s[k] : {};
+    }
+
+    // Administrador principal: DNI 71886034 o cuenta admin original sin mapa adminPermisos
+    function esAdminPrincipal() {
+      return esAdmin() && (miDni() == '71886034' || !('adminPermisos' in staffData()));
+    }
+
+    // Administrador con permiso específico en adminPermisos[k] (el principal siempre pasa)
+    function tienePermisoAdmin(k) {
+      return esAdminPrincipal()
+        || (esAdmin() && staffMap('adminPermisos').get(k, false) == true);
+    }
+
+    function puedeTurno(t) {
+      return esAdminPrincipal()
+        || (esStaff() && staffMap('permisos').get(t, false) == true);
+    }
+
+    // ---------- Interruptores del administrador (config/reglas). Si no existe, todo está ACTIVADO ----------
+    function regla(k) {
+      return !exists(/databases/$(database)/documents/config/reglas)
+        || get(/databases/$(database)/documents/config/reglas).data.get(k, true) == true;
+    }
+    function turnoHabilitado(t) {
+      return !exists(/databases/$(database)/documents/config/reglas)
+        || !(get(/databases/$(database)/documents/config/reglas).data.get('habilitado', {}) is map)
+        || get(/databases/$(database)/documents/config/reglas).data.get('habilitado', {}).get(t, true) == true;
+    }
+
+    // ============================================================
+    //  STAFF (administrador principal gestiona admins secundarios y delegados)
+    // ============================================================
+    match /staff/{uid} {
+      allow get: if request.auth != null && (request.auth.uid == uid || esAdminPrincipal());
+      allow list: if esAdminPrincipal();
+      allow create, update, delete: if esAdminPrincipal();
+    }
+
+    // ============================================================
+    //  CONFIGURACIÓN GENERAL (reglas del sistema)
+    // ============================================================
+    match /config/{doc} {
+      allow read: if true;
+      allow create, update: if tienePermisoAdmin('reglas') && doc == 'reglas'
+                            && request.resource.data.keys().hasOnly(['recepcion', 'unaPorDia', 'suspension', 'prioridad',
+                                                                     'habilitado', 'sorteoAuto', 'diasServicio', 'listaPublica', 'ts']);
+      allow delete: if esAdminPrincipal();
+    }
+
+    // ============================================================
+    //  ALUMNOS (datos ya enmascarados; el Apps Script escribe por IAM, no por reglas)
+    // ============================================================
+    match /alumnos/{dni} {
+      allow get: if true;             // el alumno consulta solo su propio DNI
+      allow list: if esStaff();       // nadie puede listar todos los alumnos salvo el staff
+      allow write: if esAdminPrincipal();
+    }
+
+    // ============================================================
+    //  TURNOS  (tarde1 · tarde2 · noche)
+    // ============================================================
+    function turnoValido() {
+      let d = request.resource.data;
+      return d.keys().hasAll(['estado', 'fecha'])
+        && d.estado in ['cerrado', 'recepcionando', 'procesando', 'sorteado']
+        && esFecha(d.fecha)
+        && (!('ventanaSeg' in d) || d.ventanaSeg == null || (d.ventanaSeg is number && d.ventanaSeg >= 30 && d.ventanaSeg <= 3600))
+        && (!('extraSeg' in d) || d.extraSeg == null || (d.extraSeg is number && d.extraSeg >= 0 && d.extraSeg <= 86400))
+        && (!('cupos' in d) || d.cupos == null || (d.cupos is number && d.cupos >= 1 && d.cupos <= 300))
+        && (!('canjesHoyFecha' in d) || d.canjesHoyFecha == null || d.canjesHoyFecha == '' || esFecha(d.canjesHoyFecha))
+        && (!('canjesHoyCount' in d) || d.canjesHoyCount == null || (d.canjesHoyCount is int && d.canjesHoyCount >= 0 && d.canjesHoyCount <= 300))
+        && (d.estado != 'recepcionando' || ('inicioRecepcion' in d && d.inicioRecepcion is timestamp));
+    }
+
+    // Un turno desactivado por el administrador no se puede abrir.
+    function aperturaPermitida(turno) {
+      return !(resource.data.get('estado', 'cerrado') in ['cerrado', 'sorteado'] && request.resource.data.estado == 'recepcionando')
+        || turnoHabilitado(turno);
+    }
+
+    // Cambios que puede hacer un admin secundario según las casillas concedidas
+    function adminSecundarioTurnoPermitido(turno) {
+      let nuevo = request.resource.data;
+      let viejo = resource.data;
+      let cambios = nuevo.diff(viejo).affectedKeys();
+      return esAdmin() && (
+        tienePermisoAdmin('reset')
+        || (tienePermisoAdmin('bus') && cambios.hasOnly(['cupos', 'progActiva', 'hora', 'limite', 'progMin']))
+        || (tienePermisoAdmin('tiempos') && cambios.hasOnly(['ventanaSeg', 'extraSeg', 'extraRonda']))
+        || (tienePermisoAdmin('controlTotal') && cambios.hasOnly(['estado', 'fecha', 'inicioRecepcion', 'sorteoTs']))
+      );
+    }
+
+    // Un delegado (o admin con permiso del turno) puede abrir, cerrar o sortear su turno asignado; el doble sorteo lo impide /sorteos/{fecha}_{turno}.
+    function delegadoCambioPermitido(turno) {
+      let nuevo = request.resource.data;
+      let viejo = resource.data;
+      let cambios = nuevo.diff(viejo).affectedKeys();
+      return puedeTurno(turno)
+        && cambios.hasOnly(['estado', 'fecha', 'inicioRecepcion', 'sorteoTs'])
+        && (!cambios.hasAny(['inicioRecepcion']) || nuevo.inicioRecepcion == request.time)
+        && (!cambios.hasAny(['sorteoTs']) || nuevo.sorteoTs == request.time);
+    }
+
+    // ACTIVACIÓN PROGRAMADA SIN PANEL: cualquier página abierta puede abrir el turno, pero el SERVIDOR solo lo
+    // acepta si el admin lo programó, ya es la hora (hora de Perú, margen de 60 min), está libre y no se sorteó hoy.
+    function esHoyLima(fecha, local) {
+      let p = fecha.split('-');
+      // int('1' + mes) - 100 evita problemas con el cero inicial ("09")
+      return local.date() == timestamp.date(int(p[0]), int('1' + p[1]) - 100, int('1' + p[2]) - 100);
+    }
+    function horaProgramada(o, local) {
+      return o.get('progActiva', false) == true && o.get('progMin', null) is int
+        && local.hours() * 60 + local.minutes() >= o.progMin
+        && local.hours() * 60 + local.minutes() < o.progMin + 60;
+    }
+    function noAbiertoDesdeSuHora(o, local) {
+      return !('inicioRecepcion' in o)
+        || o.inicioRecepcion < local.date() + duration.value(o.progMin, 'm') + duration.value(5, 'h');
+    }
+    function aperturaProgramada(turno) {
+      let n = request.resource.data;
+      let o = resource.data;
+      let local = request.time - duration.value(5, 'h');
+      return n.diff(o).affectedKeys().hasOnly(['estado', 'fecha', 'inicioRecepcion'])
+        && n.estado == 'recepcionando' && n.inicioRecepcion == request.time
+        && (o.get('estado', 'cerrado') == 'cerrado' || o.get('fecha', '') != n.fecha)
+        && horaProgramada(o, local) && esHoyLima(n.fecha, local) && noAbiertoDesdeSuHora(o, local)
+        && regla('recepcion') && turnoHabilitado(turno)
+        && !exists(/databases/$(database)/documents/sorteos/$(n.fecha + '_' + turno));
+    }
+
+    function hhmmToMin(s) {
+      let p = s.split(':');
+      return (int('1' + p[0]) - 100) * 60 + (int('1' + p[1]) - 100);
+    }
+
+    // Ventana anticipada continua para colaboradores navideños: desde 30 min antes de progMin hasta que se sortee o llene el bus.
+    function ventanaAnticipadaNavidad(o, local) {
+      let mins = local.hours() * 60 + local.minutes();
+      return o.get('progActiva', false) == true && o.get('progMin', null) is int
+        && mins >= o.progMin - 30;
+    }
+
+    // Canje instantáneo de asiento navideño: en tarde1/tarde2 mientras esté abierto O desde 30 min antes de progMin hasta antes del sorteo (sin pasar cupos).
+    function canjeNavidadTurnoPermitido(turno) {
+      let n = request.resource.data;
+      let o = resource.data;
+      let cambios = n.diff(o).affectedKeys();
+      let local = request.time - duration.value(5, 'h');
+      let est = (o.get('estado', 'cerrado') != 'cerrado' && o.get('fecha', '') != n.canjesHoyFecha) ? 'cerrado' : o.get('estado', 'cerrado');
+      let abierto = est == 'recepcionando' && o.get('fecha', '') == n.canjesHoyFecha;
+      let anticipado = est == 'cerrado'
+        && ventanaAnticipadaNavidad(o, local);
+      let sinSortear = !(est in ['procesando', 'sorteado'])
+        && !exists(/databases/$(database)/documents/sorteos/$(n.canjesHoyFecha + '_' + turno));
+      let prevCount = (o.get('canjesHoyFecha', '') == n.canjesHoyFecha && o.get('canjesHoyCount', 0) is int)
+        ? o.get('canjesHoyCount', 0) : 0;
+      let maxCupos = (o.get('cupos', 40) is int) ? o.get('cupos', 40) : 40;
+      return turno in ['tarde1', 'tarde2']
+        && esFecha(n.canjesHoyFecha)
+        && esHoyLima(n.canjesHoyFecha, local)
+        && sinSortear
+        && (abierto || anticipado)
+        && cambios.hasOnly(['canjesHoyFecha', 'canjesHoyCount'])
+        && n.canjesHoyCount is int
+        && n.canjesHoyCount == prevCount + 1
+        && n.canjesHoyCount <= maxCupos;
+    }
+
+    match /turnos/{turno} {
+      allow read: if true;
+      allow create: if esTurno(turno) && turnoValido()
+                    && (esAdminPrincipal()
+                        || ((puedeTurno(turno) || tienePermisoAdmin('controlTotal') || tienePermisoAdmin('reset'))
+                            && request.resource.data.keys().hasOnly(['estado', 'fecha', 'inicioRecepcion', 'ventanaSeg', 'cupos'])));
+      allow update: if esTurno(turno) && turnoValido()
+                    && (esAdminPrincipal() || adminSecundarioTurnoPermitido(turno) || delegadoCambioPermitido(turno) || aperturaProgramada(turno) || canjeNavidadTurnoPermitido(turno))
+                    && aperturaPermitida(turno);
+      allow delete: if false;
+    }
+
+    // ============================================================
+    //  SOLICITUDES  (ID = fecha_turno_dni -> imposible duplicar)
+    // ============================================================
+    // Dentro de la ventana: tiempo base (+5 s de tolerancia) o el ampliado de ESTA ronda.
+    function dentroVentana(t) {
+      let vent = (t.get('ventanaSeg', 120) is number) ? t.get('ventanaSeg', 120) : 120;
+      let extra = (t.get('extraSeg', 0) is number) ? t.get('extraSeg', 0) : 0;
+      return request.time <= t.inicioRecepcion + duration.value(vent + 5, 's')
+        || (t.get('extraRonda', null) == t.inicioRecepcion
+            && request.time <= t.inicioRecepcion + duration.value(vent + extra + 5, 's'));
+    }
+
+    // Una sola solicitud por día: no puede existir (ni crearse a la vez) otra en los demás turnos.
+    function libreEnTurno(d, otro) {
+      return d.turno == otro
+        || !existsAfter(/databases/$(database)/documents/solicitudes/$(d.fecha + '_' + otro + '_' + d.dni));
+    }
+    function cumpleLimiteDiario(d) {
+      return (regla('unaPorDia') && libreEnTurno(d, 'tarde1') && libreEnTurno(d, 'tarde2') && libreEnTurno(d, 'noche'))
+        || (!regla('unaPorDia') && !exists(/databases/$(database)/documents/asistencias/$(d.fecha + '_' + d.dni)));
+    }
+
+    // Suspensión: tuvo ticket, en ese turno SÍ se escaneó gente, a él no, y hoy es su día de sanción.
+    function sinPenalidad(dni, c) {
+      return c.get('perdonado', false) == true
+        || exists(/databases/$(database)/documents/asistencias/$(c.fecha + '_' + dni))
+        || !exists(/databases/$(database)/documents/embarques/$(c.fecha + '_' + c.turno));
+    }
+    function noSuspendido(d) {
+      return !regla('suspension')
+        || !exists(/databases/$(database)/documents/control/$(d.dni))
+        || get(/databases/$(database)/documents/control/$(d.dni)).data.get('bloquea', '') != d.fecha
+        || sinPenalidad(d.dni, get(/databases/$(database)/documents/control/$(d.dni)).data);
+    }
+
+    function datosSolicitud(id, d) {
+      return d.keys().hasAll(['dni', 'fecha', 'turno', 'nombre', 'ts'])
+        && d.keys().hasOnly(['dni', 'fecha', 'turno', 'nombre', 'codigo', 'facultad', 'ts'])
+        && esDni(d.dni) && esFecha(d.fecha) && esTurno(d.turno)
+        && id == d.fecha + '_' + d.turno + '_' + d.dni
+        && d.nombre is string && d.nombre.size() <= 150
+        && (!('codigo' in d) || (d.codigo is string && d.codigo.size() <= 40))
+        && (!('facultad' in d) || (d.facultad is string && d.facultad.size() <= 150))
+        && d.ts == request.time;
+    }
+    // el turno debe estar abierto, ser de hoy y estar dentro de la ventana
+    function turnoAbierto(d, t) {
+      return t.estado == 'recepcionando' && t.fecha == d.fecha && dentroVentana(t);
+    }
+    // el alumno debe existir, estar activo y el nombre debe coincidir con su registro
+    function alumnoValido(d, alu) {
+      return alu.get('estado', 'ACTIVO') == 'ACTIVO'
+        && (alu.get('estudiante', '') == d.nombre || alu.get('Estudiante', '') == d.nombre);
+    }
+    function solicitudValida(id) {
+      let d = request.resource.data;
+      return datosSolicitud(id, d)
+        && regla('recepcion') && turnoHabilitado(d.turno)
+        && turnoAbierto(d, get(/databases/$(database)/documents/turnos/$(d.turno)).data)
+        && alumnoValido(d, get(/databases/$(database)/documents/alumnos/$(d.dni)).data)
+        && !exists(/databases/$(database)/documents/baneados/$(d.dni))
+        && cumpleLimiteDiario(d)
+        && noSuspendido(d);
+    }
+
+    match /solicitudes/{id} {
+      allow get: if true;                 // el alumno consulta si ya envió la suya
+      allow list: if esStaff();
+      allow create: if solicitudValida(id);
+      allow update, delete: if tienePermisoAdmin('reset') || tienePermisoAdmin('baneos');
+    }
+
+    // ============================================================
+    //  VIAJES  (resultado del sorteo: quién quedó sentado y en qué orden)
+    // ============================================================
+    function viajeValido(id) {
+      let d = request.resource.data;
+      return d.keys().hasAll(['dni', 'fecha', 'turno', 'nombre', 'orden'])
+        && d.keys().hasOnly(['dni', 'fecha', 'turno', 'nombre', 'orden', 'facultad', 'hora', 'navidadCanje', 'ts'])
+        && esDni(d.dni) && esFecha(d.fecha) && esTurno(d.turno)
+        && id == d.fecha + '_' + d.turno + '_' + d.dni
+        && d.nombre is string && d.nombre.size() <= 150
+        && d.orden is int && d.orden >= 1 && d.orden <= 5000
+        && (!('facultad' in d) || (d.facultad is string && d.facultad.size() <= 150))
+        && (!('hora' in d) || (d.hora is string && d.hora.size() <= 30))
+        && (!('navidadCanje' in d) || d.navidadCanje is bool)
+        && (!('ts' in d) || d.ts == request.time);
+    }
+
+    function viajeCanjeNavidad(id) {
+      let d = request.resource.data;
+      let t = get(/databases/$(database)/documents/turnos/$(d.turno)).data;
+      let nav = get(/databases/$(database)/documents/navidad_beneficios/$(d.dni)).data;
+      let alu = get(/databases/$(database)/documents/alumnos/$(d.dni)).data;
+      let local = request.time - duration.value(5, 'h');
+      let maxCupos = (t.get('cupos', 40) is int) ? t.get('cupos', 40) : 40;
+      let est = (t.get('estado', 'cerrado') != 'cerrado' && t.get('fecha', '') != d.fecha) ? 'cerrado' : t.get('estado', 'cerrado');
+      let turnoAbierto = est == 'recepcionando' && t.get('fecha', '') == d.fecha;
+      let turnoAnticipado = est == 'cerrado' && ventanaAnticipadaNavidad(t, local);
+      let sinSortear = !(est in ['procesando', 'sorteado'])
+        && !exists(/databases/$(database)/documents/sorteos/$(d.fecha + '_' + d.turno));
+      let prevCount = (t.get('canjesHoyFecha', '') == d.fecha && t.get('canjesHoyCount', 0) is int)
+        ? t.get('canjesHoyCount', 0) : 0;
+      return d.get('navidadCanje', false) == true
+        && d.turno in ['tarde1', 'tarde2']
+        && esHoyLima(d.fecha, local)
+        && regla('recepcion') && turnoHabilitado(d.turno)
+        && sinSortear
+        && (turnoAbierto || turnoAnticipado)
+        && d.orden is int && d.orden >= 1 && d.orden <= maxCupos
+        && d.orden == maxCupos - prevCount
+        && exists(/databases/$(database)/documents/navidad_beneficios/$(d.dni))
+        && nav.get('activo', true) == true
+        && nav.get('usosUsados', 0) < nav.get('usosMax', 2)
+        && !exists(/databases/$(database)/documents/baneados/$(d.dni))
+        && exists(/databases/$(database)/documents/alumnos/$(d.dni))
+        && alumnoValido(d, alu)
+        && d.ts == request.time
+        && getAfter(/databases/$(database)/documents/navidad_beneficios/$(d.dni)).data.usosUsados == nav.get('usosUsados', 0) + 1;
+    }
+
+    match /viajes/{id} {
+      allow get: if true;
+      allow list: if esStaff();
+      allow create: if viajeValido(id)
+                    && (esAdminPrincipal()
+                        || ((puedeTurno(request.resource.data.turno) || tienePermisoAdmin('controlTotal'))
+                            && get(/databases/$(database)/documents/turnos/$(request.resource.data.turno)).data.estado in ['procesando', 'sorteado'])
+                        || viajeCanjeNavidad(id));
+      // reintentos del sorteo o reparación de cruce por admin:
+      allow update: if esAdminPrincipal()
+                    || ((puedeTurno(resource.data.turno) || tienePermisoAdmin('controlTotal'))
+                        && (request.resource.data.diff(resource.data).affectedKeys().size() == 0
+                            || (tienePermisoAdmin('controlTotal')
+                                && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['orden'])
+                                && request.resource.data.orden is int
+                                && request.resource.data.orden >= 1
+                                && request.resource.data.orden <= 5000)));
+      allow delete: if tienePermisoAdmin('reset') || tienePermisoAdmin('controlTotal');
+    }
+
+    // ============================================================
+    //  LISTAS PÚBLICAS ANONIMIZADAS (historial visible en lista.html sin exponer DNI completo)
+    // ============================================================
+    match /listas_publicas/{id} {
+      allow read: if true;
+      allow create, update: if esIdTurno(id) && esStaff()
+                            && (esAdminPrincipal() || puedeTurno(id.split('_')[1]) || tienePermisoAdmin('controlTotal') || tienePermisoAdmin('reglas'))
+                            && request.resource.data.keys().hasAll(['fecha', 'turno', 'cupos', 'total', 'items', 'ts'])
+                            && request.resource.data.keys().hasOnly(['fecha', 'turno', 'cupos', 'total', 'items', 'visible', 'publicarEnMs', 'ts'])
+                            && esFecha(request.resource.data.fecha)
+                            && esTurno(request.resource.data.turno)
+                            && id == request.resource.data.fecha + '_' + request.resource.data.turno
+                            && request.resource.data.cupos is int && request.resource.data.cupos >= 1 && request.resource.data.cupos <= 300
+                            && request.resource.data.total is int && request.resource.data.total >= 0 && request.resource.data.total <= 300
+                            && request.resource.data.items is list
+                            && request.resource.data.items.size() <= 300
+                            && (!('visible' in request.resource.data) || request.resource.data.visible is bool)
+                            && (!('publicarEnMs' in request.resource.data) || request.resource.data.publicarEnMs == null || (request.resource.data.publicarEnMs is int && request.resource.data.publicarEnMs >= 0));
+      allow delete: if tienePermisoAdmin('reset');
+    }
+
+    // ============================================================
+    //  CONTROL DE ABORDAJE (último ticket de cada alumno y qué día se le sanciona si no abordó)
+    // ============================================================
+    function controlValido(dni) {
+      let d = request.resource.data;
+      return esDni(dni)
+        && d.keys().hasAll(['fecha', 'turno', 'bloquea'])
+        && d.keys().hasOnly(['fecha', 'turno', 'bloquea', 'perdonado', 'ts'])
+        && esFecha(d.fecha) && esTurno(d.turno) && esFecha(d.bloquea) && d.bloquea != d.fecha;
+    }
+    // El delegado solo lo registra junto al sorteo en curso y para un ticket que existe.
+    function controlDeSorteo(dni) {
+      let d = request.resource.data;
+      return (puedeTurno(d.turno) || tienePermisoAdmin('controlTotal'))
+        && d.get('perdonado', false) == false
+        && get(/databases/$(database)/documents/turnos/$(d.turno)).data.fecha == d.fecha
+        && get(/databases/$(database)/documents/turnos/$(d.turno)).data.estado in ['procesando', 'sorteado']
+        && existsAfter(/databases/$(database)/documents/viajes/$(d.fecha + '_' + d.turno + '_' + dni));
+    }
+
+    match /control/{dni} {
+      allow get: if true;
+      allow list: if tienePermisoAdmin('controlTotal') || tienePermisoAdmin('sanciones') || tienePermisoAdmin('reportes');
+      allow create, update: if controlValido(dni) && (tienePermisoAdmin('sanciones') || controlDeSorteo(dni));
+      allow delete: if tienePermisoAdmin('reset') || tienePermisoAdmin('controlTotal');
+    }
+
+    // ============================================================
+    //  EMBARQUES (marca "en este turno sí se escaneó"; sin ella nadie es suspendido)
+    // ============================================================
+    match /embarques/{id} {
+      allow get: if true;
+      allow list: if esStaff();
+      allow create, update: if esStaff() && esIdTurno(id) && request.resource.data.keys().hasOnly(['ts']);
+      allow delete: if tienePermisoAdmin('reset') || tienePermisoAdmin('borrarEscaneos');
+    }
+
+    // ============================================================
+    //  REPORTES DE SORTEO (resumen de cada sorteo; solo lo lee el administrador autorizado)
+    // ============================================================
+    match /reportes/{id} {
+      allow read: if tienePermisoAdmin('reportes') || tienePermisoAdmin('controlTotal');
+      allow create, update: if esIdTurno(id) && esStaff() && (puedeTurno(id.split('_')[1]) || tienePermisoAdmin('controlTotal'))
+                            && request.resource.data.keys().hasOnly(['fecha', 'turno', 'solicitudes', 'bloqueados', 'cupos',
+                                  'tickets', 'priorizados', 'repetidores', 'sinCupo', 'prioridad', 'modo', 'por', 'ts']);
+      allow delete: if tienePermisoAdmin('reset');
+    }
+
+    // ============================================================
+    //  ASISTENCIAS  (escaneo del delegado; ID = fecha_dni)
+    // ============================================================
+    function asistenciaValida(id) {
+      let d = request.resource.data;
+      return d.keys().hasAll(['dni', 'fecha', 'nombre', 'delegado', 'ts'])
+        && d.keys().hasOnly(['dni', 'fecha', 'turno', 'nombre', 'hora', 'delegado', 'ts'])
+        && esDni(d.dni) && esFecha(d.fecha)
+        && id == d.fecha + '_' + d.dni
+        && d.nombre is string && d.nombre.size() <= 150
+        && d.delegado is string && d.delegado.size() <= 20
+        && (!('hora' in d) || (d.hora is string && d.hora.size() <= 30))
+        && (esAdminPrincipal() || d.delegado == miDni())
+        && (!('turno' in d) || esTurno(d.turno))
+        && d.ts == request.time;
+    }
+
+    match /asistencias/{id} {
+      allow get: if true;
+      allow list: if esStaff();
+      allow create: if esStaff() && asistenciaValida(id);
+      allow update, delete: if tienePermisoAdmin('borrarEscaneos') || tienePermisoAdmin('reset');
+    }
+
+    // ============================================================
+    //  HISTORIAL DE VECES SENTADO (contador permanente por DNI)
+    // ============================================================
+    match /historial_sentados/{dni} {
+      allow read: if esStaff();
+      allow create: if esAdminPrincipal()
+                    || (esStaff() && esDni(dni)
+                        && request.resource.data.keys().hasOnly(['n'])
+                        && request.resource.data.n == 1);
+      allow update: if esAdminPrincipal()
+                    || (esStaff()
+                        && request.resource.data.keys().hasOnly(['n'])
+                        && request.resource.data.n == resource.data.n + 1);
+      allow delete: if esAdminPrincipal();
+    }
+
+    // ============================================================
+    //  RESUMEN EN VIVO (contador de solicitudes que el panel publica para los alumnos)
+    // ============================================================
+    match /resumen/{id} {
+      allow read: if true;
+      allow create, update: if esStaff()
+                            && esIdTurno(id)
+                            && request.resource.data.keys().hasOnly(['solicitudes', 'ts'])
+                            && request.resource.data.solicitudes is int
+                            && request.resource.data.solicitudes >= 0
+                            && request.resource.data.solicitudes <= 5000;
+      allow delete: if tienePermisoAdmin('reset');
+    }
+
+    // ============================================================
+    //  COMUNICADO (un solo documento: comunicado/actual)
+    // ============================================================
+    match /comunicado/{doc} {
+      allow read: if true;
+      allow write: if tienePermisoAdmin('comunicado') && doc == 'actual'
+                   && (request.method == 'delete' || (
+                        request.resource.data.keys().hasOnly(['texto', 'hasta', 'imagen', 'ts'])
+                        && (!('texto' in request.resource.data) || request.resource.data.texto == null
+                            || (request.resource.data.texto is string && request.resource.data.texto.size() <= 280))
+                        && (!('imagen' in request.resource.data) || request.resource.data.imagen == null
+                            || (request.resource.data.imagen is string && request.resource.data.imagen.size() < 400000))));
+    }
+
+    // ============================================================
+    //  BANEADOS
+    // ============================================================
+    match /baneados/{dni} {
+      allow get: if true;
+      allow list: if esStaff();
+      allow create, update: if tienePermisoAdmin('baneos') && esDni(dni)
+                            && request.resource.data.keys().hasOnly(['motivo', 'nombre', 'por', 'ts']);
+      allow delete: if tienePermisoAdmin('baneos');
+    }
+
+    // ============================================================
+    //  AUDITORÍA (quién hizo qué; nadie puede editar ni borrar)
+    // ============================================================
+    match /auditoria/{id} {
+      allow read: if esAdminPrincipal();
+      allow create: if esStaff()
+                    && request.resource.data.keys().hasOnly(['uid', 'dni', 'accion', 'detalle', 'ts'])
+                    && request.resource.data.keys().hasAll(['uid', 'accion', 'ts'])
+                    && request.resource.data.uid == request.auth.uid
+                    && request.resource.data.accion is string && request.resource.data.accion.size() <= 60
+                    && (!('detalle' in request.resource.data)
+                        || (request.resource.data.detalle is string && request.resource.data.detalle.size() <= 300))
+                    && request.resource.data.ts == request.time;
+      allow update, delete: if false;
+    }
+
+    // ============================================================
+    //  LOGIN_MAP (versión de cuenta de cada delegado/admin; solo admin principal)
+    // ============================================================
+    match /login_map/{dni} {
+      allow read: if true;
+      allow write: if esAdminPrincipal() && esDni(dni)
+                   && (request.method == 'delete' || (request.resource.data.keys().hasOnly(['ver']) && request.resource.data.ver is int));
+    }
+
+    // ============================================================
+    //  SESIONES (una sola sesión activa por delegado/admin; el admin principal puede expulsar)
+    // ============================================================
+    function sesionPropia(dni) {
+      return esStaff() && esDni(dni) && (esAdminPrincipal() || miDni() == dni);
+    }
+    match /sesiones/{dni} {
+      allow read: if sesionPropia(dni);
+      allow create, update: if sesionPropia(dni)
+                            && request.resource.data.keys().hasOnly(['estado', 'ultimo_ingreso', 'token']);
+      allow delete: if sesionPropia(dni);
+    }
+
+    // ============================================================
+    //  SORTEOS (marca de "este turno ya tiene tickets"; ID = fecha_turno)
+    // ============================================================
+    match /sorteos/{id} {
+      allow read: if true;
+      allow create: if esIdTurno(id)
+                    && request.resource.data.keys().hasOnly(['contador', 'ts'])
+                    && request.resource.data.contador is int
+                    && (esAdminPrincipal()
+                        || ((puedeTurno(id.split('_')[1]) || tienePermisoAdmin('controlTotal'))
+                            && get(/databases/$(database)/documents/turnos/$(id.split('_')[1])).data.estado in ['procesando', 'sorteado']));
+      allow update: if esIdTurno(id)
+                    && request.resource.data.keys().hasOnly(['contador', 'ts'])
+                    && request.resource.data.contador is int
+                    && request.resource.data.contador >= 0
+                    && (tienePermisoAdmin('reset') || tienePermisoAdmin('controlTotal'));
+      allow delete: if tienePermisoAdmin('reset');
+    }
+
+    // ============================================================
+    //  COLABORACIÓN NAVIDAD (2 asientos gratis en 2:00 PM / 6:00 PM)
+    // ============================================================
+    function navidadBeneficioValido(dni) {
+      let d = request.resource.data;
+      return esDni(dni)
+        && d.keys().hasAll(['dni', 'nombre', 'usosMax', 'usosUsados', 'activo'])
+        && d.keys().hasOnly(['dni', 'nombre', 'codigo', 'facultad', 'monto', 'usosMax', 'usosUsados', 'canjes', 'ultimoCanjeFecha', 'activo', 'nota', 'ts'])
+        && d.dni == dni
+        && d.nombre is string && d.nombre.size() <= 150
+        && (!('codigo' in d) || (d.codigo is string && d.codigo.size() <= 40))
+        && (!('facultad' in d) || (d.facultad is string && d.facultad.size() <= 150))
+        && (!('monto' in d) || (d.monto is number && d.monto >= 0 && d.monto <= 500))
+        && d.usosMax is int && d.usosMax >= 1 && d.usosMax <= 10
+        && d.usosUsados is int && d.usosUsados >= 0 && d.usosUsados <= d.usosMax
+        && (!('canjes' in d) || (d.canjes is list && d.canjes.size() <= 10))
+        && (!('ultimoCanjeFecha' in d) || d.ultimoCanjeFecha == '' || esFecha(d.ultimoCanjeFecha))
+        && d.activo is bool
+        && (!('nota' in d) || (d.nota is string && d.nota.size() <= 200));
+    }
+
+    function canjeNavidadValido(dni) {
+      let n = request.resource.data;
+      let o = resource.data;
+      let cambios = n.diff(o).affectedKeys();
+      let prevUsados = o.get('usosUsados', 0);
+      let maxUsos = o.get('usosMax', 2);
+      let prevCanjes = o.get('canjes', []);
+      return esDni(dni)
+        && o.get('activo', true) == true
+        && prevUsados < maxUsos
+        && cambios.hasOnly(['usosUsados', 'canjes', 'ultimoCanjeFecha', 'ts'])
+        && n.usosUsados == prevUsados + 1
+        && n.canjes is list && n.canjes.size() == prevCanjes.size() + 1
+        && esFecha(n.ultimoCanjeFecha)
+        && (existsAfter(/databases/$(database)/documents/viajes/$(n.ultimoCanjeFecha + '_tarde1_' + dni))
+            || existsAfter(/databases/$(database)/documents/viajes/$(n.ultimoCanjeFecha + '_tarde2_' + dni)));
+    }
+
+    match /navidad_beneficios/{dni} {
+      allow get: if true;
+      allow list: if esStaff();
+      allow create: if (esAdminPrincipal() || tienePermisoAdmin('controlTotal') || tienePermisoAdmin('reglas'))
+                    && navidadBeneficioValido(dni);
+      allow update: if ((esAdminPrincipal() || tienePermisoAdmin('controlTotal') || tienePermisoAdmin('reglas'))
+                        && navidadBeneficioValido(dni))
+                    || canjeNavidadValido(dni);
+      allow delete: if esAdminPrincipal() || tienePermisoAdmin('controlTotal') || tienePermisoAdmin('reglas');
+    }
+
+    // Todo lo demás queda denegado por defecto.
+  }
+}

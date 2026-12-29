@@ -1,0 +1,8 @@
+{
+  "name": "UNAC | Movilidad Inteligente 2026-B",
+  "description": "Plataforma inteligente para la gestión y monitoreo de la movilidad Ruta Ventanilla oficial de la Universidad Nacional del Callao ciclo 2027-A.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
